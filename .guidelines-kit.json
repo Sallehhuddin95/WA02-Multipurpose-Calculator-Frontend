@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "sourceRepo": "Sallehhuddin95/architecture-guidelines-kit",
+  "branch": "main",
+  "sourceCommit": "b57b0bb42266662c3f05ce9b61f09ff7ccb5139c",
+  "installMode": "new",
+  "projectType": "frontend",
+  "frontendFrameworks": ["nextjs"],
+  "backendFrameworks": [],
+  "setupLevel": "full",
+  "includeAgents": true,
+  "includeWorkflow": true,
+  "includeSpecs": true,
+  "includeMobile": false,
+  "includeAdrStarters": true
+}
