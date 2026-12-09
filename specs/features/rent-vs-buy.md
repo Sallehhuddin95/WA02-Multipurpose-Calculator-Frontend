@@ -14,8 +14,8 @@ The feature makes the full monthly cost of owning visible, then answers one ques
 
 This feature includes:
 
-- one buy path: a home purchased at a user-defined price with a reducing-balance amortizing mortgage sized by the down payment percent
-- one rent path: a flat monthly rent, where the renter invests the difference between the buy path's monthly budget and the rent
+- one buy path: a home purchased at a user-defined price with a reducing-balance amortizing mortgage sized by the down payment percent, plus optional one-off upfront buying costs (MOT & stamp duty, renovation & furnishing, and other purchase costs such as legal/valuation/POC/POT)
+- one rent path: a flat monthly rent, where the renter invests the same Day-0 upfront cash (down payment plus any enabled one-off buying costs) and the positive monthly difference between the buy path's monthly budget and the rent
 - user-defined home price, down payment percent, annual financing rate, financing tenure, comparison horizon, recurring ownership costs, rent, appreciation, and renter return assumptions
 - buyer equity projection from home appreciation minus remaining loan balance
 - renter portfolio projection using monthly contributions with monthly compounding
@@ -25,7 +25,6 @@ This feature includes:
 
 ## Out of Scope
 
-- one-off costs: down payment cash, legal fees, stamp duty, agent fees
 - MRTT or MLTT insurance and any other insurance premiums
 - occupancy or vacancy assumptions
 - exit-price mode; only the appreciation-rate model is used
@@ -75,6 +74,10 @@ Buy path:
 - annual cukai tanah or cukai petak
 - annual Indah Water cost
 - other monthly costs
+- optional one-off upfront buying costs toggle (unchecked by default); when enabled:
+  - MOT & stamp duty (auto-calculated by default using Malaysian residential MOT progressive tiers under Stamp Act 1949 First Schedule Item 32(a), with one-click Auto and Free MOT RM 0 overrides)
+  - renovation & furnishing cost (defaults to 0)
+  - other one-off costs such as legal fees, valuation, loan stamp duty, and POC/POT (defaults to 0)
 
 Rent path:
 
@@ -99,7 +102,8 @@ Derived values (not user-entered):
 
 - Down payment amount is `homePrice * (downPaymentPercent / 100)`.
 - Loan principal is `homePrice - downPaymentAmount`.
-- Other one-off acquisition costs (legal fees, stamp duty, agent fees) remain out of scope, while the down payment capital itself is treated symmetrically between both paths so the buyer does not receive an uncounted Day-1 equity head start.
+- Optional one-off upfront buying costs (`totalOneOffUpfrontCosts`): `0` when disabled; when enabled, equals `resolvedMotStampDuty + renovationAndFurnishingCost + otherOneOffCosts`, where `resolvedMotStampDuty` defaults to Malaysia's progressive residential MOT stamp duty schedule (1% first RM 100k, 2% next RM 400k, 3% next RM 500k, 4% above RM 1m) unless overridden.
+- One-off upfront buying costs do not alter the mortgage principal, monthly instalment, or projected home resale value; instead, they are counted in the Day-0 upfront cash outlay treated symmetrically between buy and rent paths.
 - The loan uses a standard reducing-balance amortizing monthly model via `buildAmortizationSchedule`, with monthly rate equal to the annual rate divided by 12 and interest paid first, principal second.
 - Scheduled monthly instalment is `amortization.monthlyInstalment`.
 - Monthly-equivalent ownership costs are:
@@ -127,9 +131,9 @@ Derived values (not user-entered):
 
   `renterMonthlyInvestment = max(buyMonthlyBudget - monthlyRent, 0)`
 
-- The portfolio starts with `initialCapital = downPaymentAmount` (the same upfront cash the buyer puts into the home) and projects via `projectMonthlyContributionGrowth`:
+- The portfolio starts with `initialCapital = downPaymentAmount + totalOneOffUpfrontCosts` (the same Day-0 upfront cash the buyer commits to down payment and any enabled one-off buying costs) and projects via `projectMonthlyContributionGrowth`:
 
-  `projectMonthlyContributionGrowth({ initialCapital: downPaymentAmount, monthlyContribution: renterMonthlyInvestment, annualReturnRate: renterAnnualReturn, totalMonths: horizonYears * 12 })`
+  `projectMonthlyContributionGrowth({ initialCapital: downPaymentAmount + totalOneOffUpfrontCosts, monthlyContribution: renterMonthlyInvestment, annualReturnRate: renterAnnualReturn, totalMonths: horizonYears * 12 })`
 
 - Growth uses monthly compounding, and contributions are added at the end of each month (interest accrues first, then the contribution is added), matching the helper's convention.
 - Renter portfolio value at year N is `growthPoints[N * 12 - 1].balance`.
@@ -147,18 +151,19 @@ This feature consumes the same shared helpers used by the property investment fe
 
 - `buildAmortizationSchedule` from `lib/financial-math/amortization/build-amortization-schedule.ts` for the loan schedule, instalment, and yearly remaining balances
 - `projectMonthlyContributionGrowth` from `lib/financial-math/compound-growth/project-monthly-contribution-growth.ts` for the renter portfolio projection
+- `calculateMalaysiaMotStampDuty` from `lib/financial-math/stamp-duty/calculate-malaysia-mot-stamp-duty.ts` for default Malaysian residential MOT stamp duty calculation
 
 No new financial-math helper is required for v1.
 
 ## Assumptions
 
 - the mortgage uses a reducing-balance monthly amortization model
-- down payment cash and all one-off acquisition costs are ignored; only the loan and recurring ownership costs are modeled
+- optional one-off upfront buying costs are disabled by default; when enabled, they are added to the renter's Day-0 starting portfolio alongside the down payment to represent the full upfront opportunity cost of buying
 - the appreciation rate is fixed for the whole horizon and applied with annual compounding on the home value
 - the renter return rate is fixed for the whole horizon and applied with monthly compounding
 - rent is flat for the whole horizon; there is no escalation and no deposit
 - ownership costs remain constant across the horizon unless the user changes them and recalculates
-- renter contributions are made at the end of each month and the portfolio starts with zero capital
+- renter contributions are made at the end of each month and the portfolio starts with the buyer's Day-0 upfront cash (down payment plus any enabled one-off buying costs)
 - all outputs are nominal and do not adjust for inflation
 
 ## Main Flow
@@ -186,7 +191,8 @@ No new financial-math helper is required for v1.
 ## Error and Empty States
 
 - If any required input is missing, the system blocks calculation and highlights the missing field.
-- If home price, ownership costs, rent, or any rate is negative, the system rejects the input.
+- If home price, ownership costs, rent, enabled one-off upfront costs, or any rate is negative, the system rejects the input.
+- If one-off upfront costs are disabled, their values are ignored and do not block calculation.
 - If the comparison horizon is less than 1, the system rejects the input.
 - If the comparison horizon exceeds the financing tenure, the system rejects the input.
 - If the down payment percent is outside 0 to 100 inclusive, the system rejects the input; 0 remains valid.
@@ -196,17 +202,18 @@ No new financial-math helper is required for v1.
 ## Acceptance Criteria
 
 - The feature compares one buy path and one rent path within one bounded workflow at route `/rent-vs-buy`, with feature module `features/rent-vs-buy/`, i18n namespace `rentBuy.*`, route copy `route.rentVsBuy.*`, nav entry `nav.rentVsBuy`, and home card copy `home.rentVsBuy.*`.
-- The loan principal is derived from home price and down payment percent only, and the down payment cash is excluded from all costs.
+- The loan principal is derived from home price and down payment percent only.
+- Optional one-off upfront buying costs are unchecked by default, auto-calculate Malaysian residential MOT stamp duty when enabled (with Auto and Free MOT overrides), and add to the renter's Day-0 starting capital alongside the down payment.
 - The scheduled monthly instalment and yearly loan balances come from the reducing-balance amortization model.
 - The buy monthly budget equals the monthly instalment plus monthly-equivalent ownership costs, where annual cukai and Indah Water amounts are divided by 12.
 - The renter monthly investment equals `max(buyMonthlyBudget - monthlyRent, 0)`, and when rent is greater than or equal to the buy budget the UI states that the renter invests nothing.
-- The renter portfolio projects with zero initial capital, end-of-month contributions, monthly compounding, and a default 5 percent annual return that the user can edit.
+- The renter portfolio projects with initial capital equal to `downPaymentAmount + totalOneOffUpfrontCosts`, end-of-month contributions, monthly compounding, and a default 5 percent annual return that the user can edit.
 - Buyer equity at year N equals `homePrice * (1 + appreciationRate / 100) ^ N` minus the remaining loan balance at year N, with a default 3 percent appreciation that the user can edit.
 - The year-by-year table shows year, remaining loan balance, buyer equity, renter portfolio value, and the leader for each year.
 - The break-even year is the first year buyer equity is greater than or equal to the renter portfolio value, and is reported as none if no such year exists.
 - The verdict identifies the leading path at the end of the horizon, and reports tied on exact equality.
-- Validation rejects negative values, horizons below 1, horizons above the financing tenure, negative rates, and down payment percents outside 0 to 100 inclusive.
-- One-off costs, deposits, rent escalation, insurance, occupancy, and exit-price mode are not present in v1.
+- Validation rejects negative values (including negative one-off costs while enabled), horizons below 1, horizons above the financing tenure, negative rates, and down payment percents outside 0 to 100 inclusive.
+- Deposits, rent escalation, insurance, occupancy, and exit-price mode are not present in v1.
 
 ## Related Specs
 

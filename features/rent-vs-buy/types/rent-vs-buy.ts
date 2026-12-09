@@ -13,6 +13,10 @@ export interface RentVsBuyFormValues {
   annualCukaiTanahOrPetak: number;
   annualIndahWaterCost: number;
   otherMonthlyCosts: number;
+  oneOffCostsEnabled?: boolean;
+  motStampDuty?: number;
+  renovationAndFurnishingCost?: number;
+  otherOneOffCosts?: number;
   monthlyRent: number;
   annualAppreciationRate: number;
   renterAnnualReturnRate: number;
@@ -28,6 +32,8 @@ export interface RentVsBuyYearRow {
 
 export interface RentVsBuyComparisonResult {
   loanPrincipal: number;
+  totalOneOffUpfrontCosts: number;
+  renterInitialCapital: number;
   monthlyInstalment: number;
   monthlyEquivalentOwnershipCosts: number;
   buyMonthlyBudget: number;

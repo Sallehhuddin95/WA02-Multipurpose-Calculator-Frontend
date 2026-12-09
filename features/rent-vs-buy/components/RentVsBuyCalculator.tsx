@@ -20,7 +20,7 @@ import { ProjectionTableSection } from "@/components/calculator/ProjectionTable"
 import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
 import { TrendLineChart } from "@/components/calculator/TrendLineChart";
 import { VisualBreakdownBar } from "@/components/calculator/VisualBreakdownBar";
-import { NumericInput } from "@/components/NumericInput";
+import { NumericInput, OptionalNumericInput } from "@/components/NumericInput";
 import { createRentVsBuyFormSchema } from "@/features/rent-vs-buy/schemas/rent-vs-buy-form";
 import { projectRentVsBuy } from "@/features/rent-vs-buy/services/project-rent-vs-buy";
 import type {
@@ -29,6 +29,7 @@ import type {
   RentVsBuyFormValues,
 } from "@/features/rent-vs-buy/types/rent-vs-buy";
 import { usePersistedState } from "@/hooks/use-persisted-state";
+import { calculateMalaysiaMotStampDuty } from "@/lib/financial-math/stamp-duty/calculate-malaysia-mot-stamp-duty";
 import { createTranslator, type MessageKey } from "@/lib/i18n/messages";
 import { useTranslations } from "@/lib/i18n/use-i18n";
 import { formatCurrency } from "@/utils/format-currency";
@@ -49,6 +50,10 @@ const defaultValues: RentVsBuyFormValues = {
   annualCukaiTanahOrPetak: 200,
   annualIndahWaterCost: 120,
   otherMonthlyCosts: 0,
+  oneOffCostsEnabled: false,
+  motStampDuty: undefined,
+  renovationAndFurnishingCost: 0,
+  otherOneOffCosts: 0,
   monthlyRent: 1800,
   annualAppreciationRate: 3,
   renterAnnualReturnRate: 5,
@@ -102,6 +107,10 @@ const metricDefinitionKeys: readonly GlossaryEntry[] = [
     termKey: "rentBuy.metric.renterPortfolioValue.term",
     definitionKey: "rentBuy.metric.renterPortfolioValue.definition",
   },
+  {
+    termKey: "rentBuy.metric.oneOffUpfrontCosts.term",
+    definitionKey: "rentBuy.metric.oneOffUpfrontCosts.definition",
+  },
 ];
 
 export function RentVsBuyCalculator() {
@@ -151,6 +160,14 @@ export function RentVsBuyCalculator() {
           .replace("{down}", formatCurrency(downPaymentAmount))
           .replace("{loan}", formatCurrency(loanAmount))
       : undefined;
+
+  const autoMotCost = calculateMalaysiaMotStampDuty(values.homePrice);
+  const resolvedMotCost =
+    values.motStampDuty !== undefined ? values.motStampDuty : autoMotCost;
+  const oneOffPreviewTotal =
+    Math.max(resolvedMotCost, 0) +
+    Math.max(values.renovationAndFurnishingCost ?? 0, 0) +
+    Math.max(values.otherOneOffCosts ?? 0, 0);
 
   const monthlyOwnershipSubtotal =
     values.monthlyMaintenance +
@@ -315,6 +332,146 @@ export function RentVsBuyCalculator() {
                 ]}
               />
             </CalculatorField>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm">
+            <label className="flex cursor-pointer items-start gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+              <input
+                type="checkbox"
+                checked={Boolean(values.oneOffCostsEnabled)}
+                onChange={(event) =>
+                  handleValueChange("oneOffCostsEnabled", event.target.checked)
+                }
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <div>
+                <span className="font-semibold text-foreground">
+                  {t("rentBuy.oneOff.label")}
+                </span>
+                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                  {t("rentBuy.oneOff.helper")}
+                </p>
+              </div>
+            </label>
+
+            {values.oneOffCostsEnabled ? (
+              <div className="mt-3 space-y-3.5 border-t border-border/70 pt-3.5">
+                <CalculatorField
+                  errorMessage={errors.motStampDuty}
+                  helperText={t("rentBuy.oneOff.mot.helper")}
+                  inputId="motStampDuty"
+                  label={t("rentBuy.oneOff.mot.label")}
+                >
+                  <OptionalNumericInput
+                    id="motStampDuty"
+                    name="motStampDuty"
+                    prefix={t("common.unit.rm")}
+                    formatThousands
+                    min="0"
+                    step="500"
+                    hasError={Boolean(errors.motStampDuty)}
+                    value={values.motStampDuty}
+                    onValueChange={(next) =>
+                      handleValueChange("motStampDuty", next)
+                    }
+                    placeholder={t("rentBuy.oneOff.mot.autoPlaceholder").replace(
+                      "{amount}",
+                      formatCurrency(autoMotCost),
+                    )}
+                  />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleValueChange("motStampDuty", undefined)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                        values.motStampDuty === undefined
+                          ? "border-primary/40 bg-accent text-accent-foreground"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-accent/60 hover:text-foreground"
+                      }`}
+                    >
+                      {t("rentBuy.oneOff.mot.autoPreset").replace(
+                        "{amount}",
+                        formatCurrency(autoMotCost),
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleValueChange("motStampDuty", 0)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                        values.motStampDuty === 0
+                          ? "border-primary/40 bg-accent text-accent-foreground"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-accent/60 hover:text-foreground"
+                      }`}
+                    >
+                      {t("rentBuy.oneOff.mot.freePreset")}
+                    </button>
+                  </div>
+                </CalculatorField>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <CalculatorField
+                    errorMessage={errors.renovationAndFurnishingCost}
+                    helperText={t("rentBuy.oneOff.renovation.helper")}
+                    inputId="renovationAndFurnishingCost"
+                    label={t("rentBuy.oneOff.renovation.label")}
+                  >
+                    <NumericInput
+                      id="renovationAndFurnishingCost"
+                      name="renovationAndFurnishingCost"
+                      prefix={t("common.unit.rm")}
+                      formatThousands
+                      min="0"
+                      step="1000"
+                      hasError={Boolean(errors.renovationAndFurnishingCost)}
+                      value={values.renovationAndFurnishingCost ?? 0}
+                      onValueChange={(next) =>
+                        handleValueChange("renovationAndFurnishingCost", next)
+                      }
+                    />
+                  </CalculatorField>
+
+                  <CalculatorField
+                    errorMessage={errors.otherOneOffCosts}
+                    helperText={t("rentBuy.oneOff.other.helper")}
+                    inputId="otherOneOffCosts"
+                    label={t("rentBuy.oneOff.other.label")}
+                  >
+                    <NumericInput
+                      id="otherOneOffCosts"
+                      name="otherOneOffCosts"
+                      prefix={t("common.unit.rm")}
+                      formatThousands
+                      min="0"
+                      step="500"
+                      hasError={Boolean(errors.otherOneOffCosts)}
+                      value={values.otherOneOffCosts ?? 0}
+                      onValueChange={(next) =>
+                        handleValueChange("otherOneOffCosts", next)
+                      }
+                    />
+                  </CalculatorField>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border/80 bg-card px-3 py-2.5 text-xs">
+                  <div>
+                    <p className="text-muted-foreground">
+                      {t("rentBuy.oneOff.summary.mot")}
+                    </p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {formatCurrency(Math.max(resolvedMotCost, 0))}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">
+                      {t("rentBuy.oneOff.summary.total")}
+                    </p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {formatCurrency(oneOffPreviewTotal)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         </FormSection>
 
@@ -640,6 +797,16 @@ export function RentVsBuyCalculator() {
                   label={t("rentBuy.metric.renterMonthlyInvestment.term")}
                   value={formatCurrency(comparison.renterMonthlyInvestment)}
                 />
+                {comparison.totalOneOffUpfrontCosts > 0 ? (
+                  <MetricCard
+                    label={t("rentBuy.metric.oneOffUpfrontCosts.term")}
+                    value={formatCurrency(comparison.totalOneOffUpfrontCosts)}
+                    subtitle={t("rentBuy.overview.renterInitialCapital").replace(
+                      "{amount}",
+                      formatCurrency(comparison.renterInitialCapital),
+                    )}
+                  />
+                ) : null}
               </div>
 
               {comparison.renterMonthlyInvestment === 0 ? (

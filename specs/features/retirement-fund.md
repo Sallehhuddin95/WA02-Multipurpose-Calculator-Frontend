@@ -19,7 +19,7 @@ This feature includes:
 - an optional employer contribution rate in percentage-of-salary mode for EPF-style combined employee-employer contribution modeling
 - one drawdown phase simulation (Section B: Retirement Fund Longevity Simulation) that evaluates how long a lump sum lasts under a gratuity-equivalent one-time withdrawal and a pension-equivalent recurring monthly withdrawal
 - two drawdown scenarios in Section B - stays invested and fully withdrawn - presented side by side within one comparison view, both visible simultaneously without the user switching between them
-- a starting balance for Section B that defaults to Section A's final capital output but remains directly editable for standalone use
+- a starting EPF balance for Section B that defaults to Section A's final capital output (and remains directly editable for standalone use), plus an optional other investments field (e.g. ASB, unit trusts, stocks, FD, PRS) that combines with EPF into the total starting retirement fund simulated in Section B
 - one annual-crediting model for investment return in both sections, consistent with the ASB financing dividend-crediting convention used in this repo
 - a 100-year simulation horizon cap for Section B to bound the case where the stays-invested balance never depletes
 - a yearly projection table for Section A and a per-scenario depletion table for Section B, each collapsed by default and expandable via a keyboard- and tap-reachable disclosure control
@@ -61,7 +61,8 @@ This feature includes:
 
 ### Section B: Retirement Fund Longevity Simulation
 
-- starting balance (RM) - defaults to Section A's final capital when Section A has been calculated, but remains directly editable; may be entered independently when Section B is used without running Section A first
+- starting EPF balance (RM) - defaults to Section A's final capital when Section A has been calculated, but remains directly editable; may be entered independently when Section B is used without running Section A first
+- other investments / savings at retirement (RM) - optional additional retirement assets outside EPF (defaults to 0); added to the starting EPF balance to form the total starting retirement fund (`totalStartingFund = startingBalance + otherInvestments`)
 - one-time lump-sum withdrawal (RM) - deducted at the start of month 1; may be zero
 - fixed recurring monthly withdrawal (RM) - deducted every month beginning in month 1; may be zero for a lump-sum-only simulation
 - post-retirement annual return rate (%) - applies to the stays-invested scenario only; this is a separate input from Section A's annual return rate, defaulting to the same value as Section A's return rate when Section A has been run, and must be confirmed or entered before Section B calculates; this matches the convention in this repo of giving each phase its own rate assumption rather than forcing reuse across phases
@@ -98,7 +99,8 @@ The initial release uses one explicit accumulation model for Section A and one e
 
 #### Month 1 Order of Operations
 
-- In month 1, both the one-time lump-sum withdrawal and the first recurring monthly withdrawal are deducted. The total month-1 outflow is the sum of the lump-sum withdrawal amount and the monthly withdrawal amount. Neither withdrawal is deferred to a later month.
+- Both scenarios start from `totalStartingFund = startingBalance + otherInvestments` (where `otherInvestments` defaults to 0).
+- In month 1, both the one-time lump-sum withdrawal and the first recurring monthly withdrawal are deducted from `totalStartingFund`. The total month-1 outflow is the sum of the lump-sum withdrawal amount and the monthly withdrawal amount. Neither withdrawal is deferred to a later month.
 - This order of operations applies identically to both the stays-invested and fully-withdrawn scenarios.
 
 #### Stays Invested Scenario
@@ -149,7 +151,7 @@ The initial release uses one explicit accumulation model for Section A and one e
 - the employer contribution rate in percentage-of-salary mode defaults to zero when not entered; when zero, the total monthly contribution equals the employee portion only
 - the employer contribution rate has no effect in fixed ringgit amount mode
 - Section B uses a separate post-retirement annual return rate input rather than sharing Section A's accumulation rate; each phase of the model has its own rate assumption, consistent with the repo convention of giving distinct phases and strategies distinct rate inputs
-- Section B's starting balance defaults to Section A's final capital but is independently editable; Section B can be calculated without running Section A
+- Section B's starting EPF balance defaults to Section A's final capital (and remains synced while unedited), while optional other investments add on top to form the combined retirement pool simulated under the post-retirement return assumption; Section B can also be calculated standalone
 - annual return in Section B's stays-invested scenario is credited once per year while withdrawals are deducted every month - the same mixed cadence as the ASB financing dividend model
 - the fully-withdrawn scenario applies exactly zero growth; the post-retirement return rate has no effect on this scenario by design
 - all outputs are nominal and do not adjust for inflation
@@ -206,6 +208,7 @@ The initial release uses one explicit accumulation model for Section A and one e
 
 - If starting balance is missing, the system blocks calculation and highlights the field.
 - If starting balance is negative, the system rejects the input.
+- If other investments is negative, the system rejects the input.
 - If lump-sum withdrawal is negative, the system rejects the input.
 - If fixed recurring monthly withdrawal is missing, the system blocks calculation and highlights the field.
 - If fixed recurring monthly withdrawal is negative, the system rejects the input.
@@ -223,7 +226,7 @@ The initial release uses one explicit accumulation model for Section A and one e
 - Section A credits annual return once per year on the end-of-year balance before crediting and does not apply monthly compounding within each year.
 - Section A's result includes, at minimum, final capital, total contributions, and total growth above contributed capital.
 - The Section A yearly projection table is collapsed and hidden by default and can be expanded via a keyboard- and tap-reachable disclosure control without requiring a pointer device; when expanded, it shows at minimum year number, monthly salary for that year, total monthly contribution for that year, and ending balance for that year.
-- Section B's starting balance pre-fills with Section A's final capital when Section A has been calculated, and the user can edit this value directly before running Section B.
+- Section B's starting EPF balance pre-fills with Section A's final capital when Section A has been calculated, supports an optional other investments amount (defaulting to 0) combined as `startingBalance + otherInvestments`, and lets the user edit either value directly.
 - Section B presents the stays-invested and fully-withdrawn scenarios side by side in one comparison view without requiring the user to toggle between them; both results are visible simultaneously.
 - In Section B, the total month-1 outflow is exactly the lump-sum withdrawal amount plus the first monthly withdrawal amount; both are deducted in month 1 and neither is deferred.
 - The stays-invested scenario credits annual return once per year while deducting monthly withdrawals every month; the fully-withdrawn scenario applies zero growth and the post-retirement return rate has no effect on it.

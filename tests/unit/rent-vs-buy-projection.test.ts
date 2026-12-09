@@ -196,4 +196,51 @@ describe("projectRentVsBuy", () => {
     expect(result.verdict).toBe("buy");
     expect(result.verdict).toBe(result.yearlyComparison.at(-1)?.leader);
   });
+
+  it("ignores one-off buying costs when disabled and adds them to renter initial capital when enabled", () => {
+    const disabled = projectRentVsBuy(
+      makeValues({
+        oneOffCostsEnabled: false,
+        renovationAndFurnishingCost: 30000,
+        otherOneOffCosts: 5000,
+      }),
+    );
+
+    expect(disabled.totalOneOffUpfrontCosts).toBe(0);
+    expect(disabled.renterInitialCapital).toBeCloseTo(50000, 6);
+
+    // Enabled on RM 500,000 home: auto MOT = 9,000 + reno 30,000 + other 5,000 = 44,000
+    const enabled = projectRentVsBuy(
+      makeValues({
+        oneOffCostsEnabled: true,
+        renovationAndFurnishingCost: 30000,
+        otherOneOffCosts: 5000,
+      }),
+    );
+
+    expect(enabled.totalOneOffUpfrontCosts).toBeCloseTo(44000, 2);
+    expect(enabled.renterInitialCapital).toBeCloseTo(94000, 2);
+    // Mortgage and buyer equity remain unchanged by one-off costs
+    expect(enabled.loanPrincipal).toBeCloseTo(disabled.loanPrincipal, 6);
+    expect(enabled.finalBuyerEquity).toBeCloseTo(disabled.finalBuyerEquity, 6);
+    // Renter gains exactly RM 44,000 at 0% return
+    expect(enabled.finalRenterPortfolioValue).toBeCloseTo(
+      disabled.finalRenterPortfolioValue + 44000,
+      2,
+    );
+  });
+
+  it("supports Free MOT (RM 0) override when one-off buying costs are enabled", () => {
+    const freeMot = projectRentVsBuy(
+      makeValues({
+        oneOffCostsEnabled: true,
+        motStampDuty: 0,
+        renovationAndFurnishingCost: 25000,
+        otherOneOffCosts: 3000,
+      }),
+    );
+
+    expect(freeMot.totalOneOffUpfrontCosts).toBeCloseTo(28000, 2);
+    expect(freeMot.renterInitialCapital).toBeCloseTo(78000, 2);
+  });
 });

@@ -1,5 +1,6 @@
 import { buildAmortizationSchedule } from "@/lib/financial-math/amortization/build-amortization-schedule";
 import { projectMonthlyContributionGrowth } from "@/lib/financial-math/compound-growth/project-monthly-contribution-growth";
+import { calculateMalaysiaMotStampDuty } from "@/lib/financial-math/stamp-duty/calculate-malaysia-mot-stamp-duty";
 import type {
   PropertyInvestmentComparisonResult,
   PropertyInvestmentFormValues,
@@ -12,29 +13,7 @@ import type {
 import { REIT_STRATEGY_IDS } from "@/features/property-investment/types/property-investment";
 import { roundToCents } from "@/utils/round-to-cents";
 
-// Stamp Act 1949, First Schedule Item 32(a) - Malaysian citizen & PR
-// progressive Memorandum of Transfer (MOT) residential stamp duty tiers.
-export function calculateMalaysiaMotStampDuty(purchasePrice: number): number {
-  if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) {
-    return 0;
-  }
-
-  let duty = Math.min(purchasePrice, 100000) * 0.01;
-
-  if (purchasePrice > 100000) {
-    duty += Math.min(purchasePrice - 100000, 400000) * 0.02;
-  }
-
-  if (purchasePrice > 500000) {
-    duty += Math.min(purchasePrice - 500000, 500000) * 0.03;
-  }
-
-  if (purchasePrice > 1000000) {
-    duty += (purchasePrice - 1000000) * 0.04;
-  }
-
-  return roundToCents(duty);
-}
+export { calculateMalaysiaMotStampDuty };
 
 function getOneOffUpfrontCosts(values: PropertyInvestmentFormValues): number {
   if (!values.oneOffCostsEnabled) {

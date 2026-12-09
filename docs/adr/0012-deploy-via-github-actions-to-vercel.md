@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded (the repository uses Vercel's native GitHub integration for preview and production deployments while keeping `.github/workflows/ci.yml` for lint, typecheck, test, and build validation; `.github/workflows/deploy-vercel.yml` was removed to avoid duplicate/failing deploys).
 
 ## Context
 

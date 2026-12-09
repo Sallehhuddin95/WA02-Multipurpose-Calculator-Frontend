@@ -23,6 +23,7 @@ export interface RetirementAccumulationFormValues {
 
 export interface RetirementDrawdownFormValues {
   startingBalance: number;
+  otherInvestments?: number;
   lumpSumWithdrawal: number;
   monthlyWithdrawal: number;
   postRetirementAnnualReturnRate: number;
@@ -59,6 +60,7 @@ export interface DrawdownScenarioResult {
 }
 
 export interface RetirementDrawdownResult {
+  totalStartingFund: number;
   staysInvested: DrawdownScenarioResult;
   fullyWithdrawn: DrawdownScenarioResult;
 }

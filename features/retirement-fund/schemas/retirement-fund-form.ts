@@ -82,6 +82,10 @@ export function createRetirementDrawdownFormSchema(t: Translator) {
     startingBalance: z.coerce
       .number()
       .min(0, t("retirement.error.startingBalance")),
+    otherInvestments: z.coerce
+      .number()
+      .min(0, t("retirement.error.otherInvestments"))
+      .default(0),
     lumpSumWithdrawal: z.coerce
       .number()
       .min(0, t("retirement.error.lumpSumWithdrawal")),

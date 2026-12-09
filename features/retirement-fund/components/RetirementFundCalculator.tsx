@@ -69,6 +69,7 @@ function getDefaultDrawdownValues(
 ): RetirementDrawdownFormValues {
   return {
     startingBalance,
+    otherInvestments: 0,
     lumpSumWithdrawal: 0,
     monthlyWithdrawal: 3000,
     postRetirementAnnualReturnRate,
@@ -97,6 +98,10 @@ const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "retirement.metric.totalGrowth.term",
     definitionKey: "retirement.metric.totalGrowth.definition",
+  },
+  {
+    termKey: "retirement.metric.totalRetirementFund.term",
+    definitionKey: "retirement.metric.totalRetirementFund.definition",
   },
   {
     termKey: "retirement.metric.timeToDepletion.term",
@@ -259,6 +264,14 @@ export function RetirementFundCalculator() {
     ? projectRetirementDrawdown(parsedDrawdown.data)
     : null;
 
+  const otherInvestmentsAmount = Math.max(
+    effectiveDrawdownValues.otherInvestments ?? 0,
+    0,
+  );
+  const totalRetirementFund =
+    Math.max(effectiveDrawdownValues.startingBalance, 0) +
+    otherInvestmentsAmount;
+
   const isAccumulationCustomised =
     JSON.stringify(accumulationValues) !==
     JSON.stringify(defaultAccumulationValues);
@@ -275,8 +288,8 @@ export function RetirementFundCalculator() {
     const stepYears = maxYears > 40 ? Math.ceil(maxYears / 30) : 1;
 
     const labels: string[] = [t("period.start")];
-    const investedValues: number[] = [effectiveDrawdownValues.startingBalance];
-    const withdrawnValues: number[] = [effectiveDrawdownValues.startingBalance];
+    const investedValues: number[] = [drawdown.totalStartingFund];
+    const withdrawnValues: number[] = [drawdown.totalStartingFund];
 
     for (let year = stepYears; year <= maxYears; year += stepYears) {
       const monthIdx = year * 12 - 1;
@@ -701,6 +714,61 @@ export function RetirementFundCalculator() {
             />
           </CalculatorField>
 
+          <CalculatorField
+            errorMessage={drawdownErrors.otherInvestments}
+            helperText={t("retirement.field.otherInvestments.helper")}
+            inputId="otherInvestments"
+            label={t("retirement.field.otherInvestments.label")}
+          >
+            <NumericInput
+              id="otherInvestments"
+              name="otherInvestments"
+              prefix={t("common.unit.rm")}
+              formatThousands
+              min="0"
+              step="1000"
+              hasError={Boolean(drawdownErrors.otherInvestments)}
+              value={effectiveDrawdownValues.otherInvestments ?? 0}
+              onValueChange={(next) =>
+                handleDrawdownChange("otherInvestments", next)
+              }
+              presets={[
+                { label: "RM 0", value: 0 },
+                { label: "RM 100k", value: 100000 },
+                { label: "RM 250k", value: 250000 },
+                { label: "RM 500k", value: 500000 },
+              ]}
+            />
+          </CalculatorField>
+
+          <div className="rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3">
+            <label
+              htmlFor="totalRetirementFund"
+              className="block text-xs font-medium text-muted-foreground"
+            >
+              {t("retirement.derived.totalFund.label")}
+            </label>
+            <output
+              id="totalRetirementFund"
+              htmlFor="startingBalance otherInvestments"
+              className="mt-1 block text-lg font-semibold tabular-nums text-primary"
+            >
+              {formatCurrency(totalRetirementFund)}
+            </output>
+            <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+              {otherInvestmentsAmount > 0
+                ? t("retirement.derived.totalFund.breakdown")
+                    .replace(
+                      "{epf}",
+                      formatCurrency(
+                        Math.max(effectiveDrawdownValues.startingBalance, 0),
+                      ),
+                    )
+                    .replace("{other}", formatCurrency(otherInvestmentsAmount))
+                : t("retirement.derived.totalFund.epfOnly")}
+            </p>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={drawdownErrors.lumpSumWithdrawal}
@@ -786,6 +854,30 @@ export function RetirementFundCalculator() {
         <div className="grid min-w-0 gap-5">
           {drawdown ? (
             <>
+              {otherInvestmentsAmount > 0 ? (
+                <section className="min-w-0 rounded-3xl border border-primary/15 bg-surface-tint p-5 shadow-card sm:p-6">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                    {t("retirement.sectionB.badge")}
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-muted-foreground">
+                    {t("retirement.metric.totalRetirementFund.term")}
+                  </p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground sm:text-3xl">
+                    {formatCurrency(drawdown.totalStartingFund)}
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {t("retirement.derived.totalFund.breakdown")
+                      .replace(
+                        "{epf}",
+                        formatCurrency(
+                          Math.max(effectiveDrawdownValues.startingBalance, 0),
+                        ),
+                      )
+                      .replace("{other}", formatCurrency(otherInvestmentsAmount))}
+                  </p>
+                </section>
+              ) : null}
+
               {drawdownChartData && drawdownChartData.labels.length >= 2 ? (
                 <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
                   <TrendLineChart

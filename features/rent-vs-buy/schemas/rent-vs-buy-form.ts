@@ -36,6 +36,10 @@ export function createRentVsBuyFormSchema(t: Translator) {
       otherMonthlyCosts: z.coerce
         .number()
         .min(0, t("rentBuy.error.otherMonthlyCosts")),
+      oneOffCostsEnabled: z.boolean().default(false),
+      motStampDuty: z.coerce.number().optional(),
+      renovationAndFurnishingCost: z.coerce.number().default(0),
+      otherOneOffCosts: z.coerce.number().default(0),
       monthlyRent: z.coerce.number().min(0, t("rentBuy.error.monthlyRent")),
       annualAppreciationRate: z.coerce
         .number()
@@ -51,6 +55,32 @@ export function createRentVsBuyFormSchema(t: Translator) {
           message: t("rentBuy.error.comparisonHorizonYears.exceeds"),
           path: ["comparisonHorizonYears"],
         });
+      }
+
+      if (values.oneOffCostsEnabled) {
+        if (values.motStampDuty !== undefined && values.motStampDuty < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("rentBuy.error.motStampDuty"),
+            path: ["motStampDuty"],
+          });
+        }
+
+        if (values.renovationAndFurnishingCost < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("rentBuy.error.renovationAndFurnishingCost"),
+            path: ["renovationAndFurnishingCost"],
+          });
+        }
+
+        if (values.otherOneOffCosts < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("rentBuy.error.otherOneOffCosts"),
+            path: ["otherOneOffCosts"],
+          });
+        }
       }
     });
 }

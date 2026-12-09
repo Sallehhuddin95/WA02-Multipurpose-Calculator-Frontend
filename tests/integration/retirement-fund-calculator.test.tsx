@@ -126,4 +126,38 @@ describe("RetirementFundCalculator", () => {
       }
     });
   });
+
+  it("combines EPF starting balance and other investments into the simulated retirement fund", async () => {
+    const user = userEvent.setup();
+    render(<RetirementFundCalculator />);
+
+    const epfInput = screen.getByLabelText(/epf starting balance/i);
+    const otherInput = screen.getByLabelText(/other investments at retirement/i);
+    const totalFundOutput = screen.getByLabelText(
+      /total retirement fund \(epf \+ other\)/i,
+    );
+
+    expect(otherInput).toHaveValue("0");
+
+    // Set concrete EPF balance so exact longevity math is deterministic
+    fireEvent.change(epfInput, { target: { value: "360000" } });
+    expect(totalFundOutput).toHaveTextContent(/rm\s+360,000\.00/i);
+
+    fireEvent.change(otherInput, { target: { value: "180000" } });
+    expect(totalFundOutput).toHaveTextContent(/rm\s+540,000\.00/i);
+    expect(screen.getAllByText(/rm\s+540,000\.00/i).length).toBeGreaterThan(1);
+
+    // Reject negative other investments
+    fireEvent.change(otherInput, { target: { value: "-5000" } });
+    expect(
+      await screen.findByText(/other investments cannot be negative/i),
+    ).toBeInTheDocument();
+
+    // Reset Section B restores other investments to 0
+    const resetButtons = screen.getAllByRole("button", {
+      name: /reset inputs/i,
+    });
+    await user.click(resetButtons[resetButtons.length - 1]);
+    expect(otherInput).toHaveValue("0");
+  });
 });

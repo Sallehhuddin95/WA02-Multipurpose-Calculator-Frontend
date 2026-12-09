@@ -67,8 +67,11 @@ function runScenario(
 export function projectRetirementDrawdown(
   values: RetirementDrawdownFormValues,
 ): RetirementDrawdownResult {
+  const otherInvestments = Math.max(values.otherInvestments ?? 0, 0);
+  const totalStartingFund = values.startingBalance + otherInvestments;
+
   const staysInvested = runScenario(
-    values.startingBalance,
+    totalStartingFund,
     values.lumpSumWithdrawal,
     values.monthlyWithdrawal,
     values.postRetirementAnnualReturnRate,
@@ -76,11 +79,11 @@ export function projectRetirementDrawdown(
 
   // Fully-withdrawn scenario always uses 0% return by spec.
   const fullyWithdrawn = runScenario(
-    values.startingBalance,
+    totalStartingFund,
     values.lumpSumWithdrawal,
     values.monthlyWithdrawal,
     0,
   );
 
-  return { staysInvested, fullyWithdrawn };
+  return { totalStartingFund, staysInvested, fullyWithdrawn };
 }

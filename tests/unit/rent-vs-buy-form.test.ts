@@ -155,4 +155,35 @@ describe("createRentVsBuyFormSchema", () => {
     expect(result.success).toBe(false);
     expect(errorPaths(result)).toContain("comparisonHorizonYears");
   });
+
+  it("defaults omitted one-off cost fields for legacy persisted payloads", () => {
+    const result = schema.safeParse(makeForm());
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.oneOffCostsEnabled).toBe(false);
+      expect(result.data.motStampDuty).toBeUndefined();
+      expect(result.data.renovationAndFurnishingCost).toBe(0);
+      expect(result.data.otherOneOffCosts).toBe(0);
+    }
+  });
+
+  it("rejects negative one-off costs when enabled and ignores them when disabled", () => {
+    for (const field of [
+      "motStampDuty",
+      "renovationAndFurnishingCost",
+      "otherOneOffCosts",
+    ] as const) {
+      const enabledResult = schema.safeParse(
+        makeForm({ oneOffCostsEnabled: true, [field]: -100 }),
+      );
+      expect(enabledResult.success).toBe(false);
+      expect(errorPaths(enabledResult)).toContain(field);
+
+      const disabledResult = schema.safeParse(
+        makeForm({ oneOffCostsEnabled: false, [field]: -100 }),
+      );
+      expect(disabledResult.success).toBe(true);
+    }
+  });
 });

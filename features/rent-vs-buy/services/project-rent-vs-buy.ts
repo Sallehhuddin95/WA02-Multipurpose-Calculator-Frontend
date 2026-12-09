@@ -1,11 +1,28 @@
 import { buildAmortizationSchedule } from "@/lib/financial-math/amortization/build-amortization-schedule";
 import { projectMonthlyContributionGrowth } from "@/lib/financial-math/compound-growth/project-monthly-contribution-growth";
+import { calculateMalaysiaMotStampDuty } from "@/lib/financial-math/stamp-duty/calculate-malaysia-mot-stamp-duty";
 import type {
   ComparisonLeader,
   RentVsBuyComparisonResult,
   RentVsBuyFormValues,
   RentVsBuyYearRow,
 } from "@/features/rent-vs-buy/types/rent-vs-buy";
+import { roundToCents } from "@/utils/round-to-cents";
+
+function getOneOffUpfrontCosts(values: RentVsBuyFormValues): number {
+  if (!values.oneOffCostsEnabled) {
+    return 0;
+  }
+
+  const motCost =
+    values.motStampDuty !== undefined
+      ? values.motStampDuty
+      : calculateMalaysiaMotStampDuty(values.homePrice);
+  const renovationCost = values.renovationAndFurnishingCost ?? 0;
+  const otherCosts = values.otherOneOffCosts ?? 0;
+
+  return roundToCents(motCost + renovationCost + otherCosts);
+}
 
 function getLeader(
   buyerEquity: number,
@@ -27,6 +44,10 @@ export function projectRentVsBuy(
 ): RentVsBuyComparisonResult {
   const downPaymentAmount = values.homePrice * (values.downPaymentPercent / 100);
   const loanPrincipal = values.homePrice - downPaymentAmount;
+  const totalOneOffUpfrontCosts = getOneOffUpfrontCosts(values);
+  const renterInitialCapital = roundToCents(
+    downPaymentAmount + totalOneOffUpfrontCosts,
+  );
 
   const amortization = buildAmortizationSchedule({
     principal: loanPrincipal,
@@ -48,10 +69,11 @@ export function projectRentVsBuy(
     0,
   );
 
-  // Renter invests the same upfront down payment capital as the buyer,
-  // plus any positive monthly difference between buy budget and rent.
+  // Renter invests the same Day-0 upfront cash as the buyer (down payment plus
+  // any enabled one-off buying costs), plus any positive monthly difference
+  // between buy budget and rent.
   const growthPoints = projectMonthlyContributionGrowth({
-    initialCapital: downPaymentAmount,
+    initialCapital: renterInitialCapital,
     monthlyContribution: renterMonthlyInvestment,
     annualReturnRate: values.renterAnnualReturnRate,
     totalMonths: values.comparisonHorizonYears * 12,
@@ -91,6 +113,8 @@ export function projectRentVsBuy(
 
   return {
     loanPrincipal,
+    totalOneOffUpfrontCosts,
+    renterInitialCapital,
     monthlyInstalment,
     monthlyEquivalentOwnershipCosts,
     buyMonthlyBudget,
