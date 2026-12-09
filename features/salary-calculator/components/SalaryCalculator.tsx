@@ -45,12 +45,15 @@ import { createSalaryProjectionFormSchema } from "@/features/salary-calculator/s
 import {
   calculateAnnualProjection,
   calculateSalaryBreakdown,
+  getActiveLindung24Phase,
 } from "@/features/salary-calculator/services/calculate-salary";
 import { projectSalary } from "@/features/salary-calculator/services/project-salary";
 import {
+  LINDUNG24_PHASES,
   ONE_OFF_INCREMENT_TYPES,
   SALARY_INCREMENT_MODES,
   WORKER_CATEGORIES,
+  type Lindung24Phase,
   type OneOffIncrement,
   type OneOffIncrementType,
   type SalaryAnnualProjection,
@@ -87,6 +90,18 @@ const workerCategoryLabelKeys: Record<WorkerCategory, MessageKey> = {
   "foreign-worker": "salary.category.foreignWorker",
 };
 
+const lindung24PhaseLabelKeys: Record<Lindung24Phase, MessageKey> = {
+  "phase-1": "salary.lindung24.phase.phase1",
+  "phase-2": "salary.lindung24.phase.phase2",
+  "phase-3": "salary.lindung24.phase.phase3",
+};
+
+const lindung24PhaseHelperKeys: Record<Lindung24Phase, MessageKey> = {
+  "phase-1": "salary.lindung24.phase.phase1Helper",
+  "phase-2": "salary.lindung24.phase.phase2Helper",
+  "phase-3": "salary.lindung24.phase.phase3Helper",
+};
+
 const incrementModeLabelKeys: Record<SalaryIncrementMode, MessageKey> = {
   percentage: "salary.mode.percentage",
   "fixed-amount": "salary.mode.fixedAmount",
@@ -98,14 +113,25 @@ const oneOffTypeLabelKeys: Record<OneOffIncrementType, MessageKey> = {
   percentage: "salary.oneOffType.percentage",
 };
 
-const defaultValues: SalaryCalculatorFormValues = {
-  grossMonthlySalary: 5000,
-  workerCategory: "malaysian",
-  foreignWorkerEpfOptIn: false,
-  lindung24OptIn: false,
-  employeeEpfRate: 11,
-  employerEpfRate: 13,
-};
+function createDefaultValues(): SalaryCalculatorFormValues {
+  return {
+    grossMonthlySalary: 5000,
+    workerCategory: "malaysian",
+    foreignWorkerEpfOptIn: false,
+    foreignWorkerPcbRate: 30,
+    lindung24OptIn: false,
+    lindung24Phase: getActiveLindung24Phase(),
+    allowancesEnabled: false,
+    travelAllowance: 0,
+    childcareAllowance: 0,
+    parkingAllowance: 0,
+    mealAllowance: 0,
+    phoneBillAllowance: 0,
+    taxableAllowance: 0,
+    employeeEpfRate: 11,
+    employerEpfRate: 13,
+  };
+}
 
 const defaultProjectionValues: SalaryProjectionFormValues = {
   projectionYears: 10,
@@ -193,6 +219,10 @@ const metricDefinitionKeys: readonly GlossaryEntry[] = [
     definitionKey: "salary.metric.lindung24.definition",
   },
   {
+    termKey: "salary.metric.allowances.term",
+    definitionKey: "salary.metric.allowances.definition",
+  },
+  {
     termKey: "salary.metric.netTakeHome.term",
     definitionKey: "salary.metric.netTakeHome.definition",
   },
@@ -204,6 +234,8 @@ const metricDefinitionKeys: readonly GlossaryEntry[] = [
 
 export function SalaryCalculator() {
   const t = useTranslations();
+  const [defaultValues] = useState(createDefaultValues);
+  const activeLindung24Phase = defaultValues.lindung24Phase;
   const [values, setValues, { reset: resetMain }] = usePersistedState(
     BREAKDOWN_STORAGE_KEY,
     defaultValues,
@@ -366,9 +398,9 @@ export function SalaryCalculator() {
     : 0;
 
   const takeHomeShare =
-    breakdown && breakdown.grossMonthlySalary > 0
+    breakdown && breakdown.totalMonthlyGross > 0
       ? formatPercentage(
-          (breakdown.netMonthlySalary / breakdown.grossMonthlySalary) * 100,
+          (breakdown.netMonthlySalary / breakdown.totalMonthlyGross) * 100,
         )
       : "0.0%";
 
@@ -428,42 +460,284 @@ export function SalaryCalculator() {
             </div>
 
             {values.workerCategory === "foreign-worker" ? (
-              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
-                <input
-                  type="checkbox"
-                  checked={values.foreignWorkerEpfOptIn}
-                  onChange={(event) =>
-                    handleValueChange(
-                      "foreignWorkerEpfOptIn",
-                      event.target.checked,
-                    )
-                  }
-                  className="size-4 accent-primary"
-                />
-                <span className="font-semibold text-foreground">
-                  {t("salary.epfOptIn")}
-                </span>
-              </label>
+              <>
+                <CalculatorField
+                  errorMessage={errors.foreignWorkerPcbRate}
+                  helperText={t("salary.field.foreignWorkerPcbRate.helper")}
+                  inputId="foreignWorkerPcbRate"
+                  label={t("salary.field.foreignWorkerPcbRate.label")}
+                >
+                  <OptionalNumericInput
+                    id="foreignWorkerPcbRate"
+                    name="foreignWorkerPcbRate"
+                    suffix={t("common.unit.percent")}
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    hasError={Boolean(errors.foreignWorkerPcbRate)}
+                    value={values.foreignWorkerPcbRate}
+                    onValueChange={(next) =>
+                      handleValueChange("foreignWorkerPcbRate", next)
+                    }
+                    placeholder={t("salary.placeholder.defaultForeignPcb")}
+                    presets={[
+                      { label: "0%", value: 0 },
+                      { label: "10%", value: 10 },
+                      { label: "15%", value: 15 },
+                      { label: "30%", value: 30 },
+                    ]}
+                  />
+                </CalculatorField>
+
+                <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+                  <input
+                    type="checkbox"
+                    checked={values.foreignWorkerEpfOptIn}
+                    onChange={(event) =>
+                      handleValueChange(
+                        "foreignWorkerEpfOptIn",
+                        event.target.checked,
+                      )
+                    }
+                    className="size-4 accent-primary"
+                  />
+                  <span className="font-semibold text-foreground">
+                    {t("salary.epfOptIn")}
+                  </span>
+                </label>
+              </>
             ) : null}
 
-            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
-              <input
-                type="checkbox"
-                checked={values.lindung24OptIn}
-                onChange={(event) =>
-                  handleValueChange("lindung24OptIn", event.target.checked)
-                }
-                className="mt-0.5 size-4 accent-primary"
-              />
-              <div>
-                <span className="font-semibold text-foreground">
-                  {t("salary.lindung24.label")}
-                </span>
-                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                  {t("salary.lindung24.helper")}
-                </p>
-              </div>
-            </label>
+            <div className="rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm">
+              <label className="flex cursor-pointer items-start gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+                <input
+                  type="checkbox"
+                  checked={values.lindung24OptIn}
+                  onChange={(event) =>
+                    handleValueChange("lindung24OptIn", event.target.checked)
+                  }
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <div>
+                  <span className="font-semibold text-foreground">
+                    {t("salary.lindung24.label")}
+                  </span>
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                    {t("salary.lindung24.helper")}
+                  </p>
+                </div>
+              </label>
+
+              {values.lindung24OptIn ? (
+                <div className="mt-3 border-t border-border/70 pt-3">
+                  <SegmentedControl
+                    label={t("salary.lindung24.phase.label")}
+                    name="lindung24Phase"
+                    onValueChange={(next) =>
+                      handleValueChange(
+                        "lindung24Phase",
+                        next as Lindung24Phase,
+                      )
+                    }
+                    options={LINDUNG24_PHASES.map((phase) => ({
+                      label: t(lindung24PhaseLabelKeys[phase]),
+                      value: phase,
+                    }))}
+                    value={values.lindung24Phase}
+                  />
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs leading-5 text-muted-foreground">
+                    <span>{t(lindung24PhaseHelperKeys[values.lindung24Phase])}</span>
+                    {values.lindung24Phase === activeLindung24Phase ? (
+                      <span className="inline-flex items-center rounded-full bg-surface-tint px-2 py-0.5 text-[11px] font-semibold text-accent-foreground">
+                        {t("salary.lindung24.phase.currentTag")}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm">
+              <label className="flex cursor-pointer items-start gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+                <input
+                  type="checkbox"
+                  checked={Boolean(values.allowancesEnabled)}
+                  onChange={(event) =>
+                    handleValueChange("allowancesEnabled", event.target.checked)
+                  }
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <div>
+                  <span className="font-semibold text-foreground">
+                    {t("salary.allowances.label")}
+                  </span>
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                    {t("salary.allowances.helper")}
+                  </p>
+                </div>
+              </label>
+
+              {values.allowancesEnabled ? (
+                <div className="mt-3 space-y-3.5 border-t border-border/70 pt-3.5">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <CalculatorField
+                      errorMessage={errors.travelAllowance}
+                      helperText={t("salary.allowances.travel.helper")}
+                      inputId="travelAllowance"
+                      label={t("salary.allowances.travel.label")}
+                    >
+                      <NumericInput
+                        id="travelAllowance"
+                        name="travelAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="50"
+                        hasError={Boolean(errors.travelAllowance)}
+                        value={values.travelAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("travelAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+
+                    <CalculatorField
+                      errorMessage={errors.childcareAllowance}
+                      helperText={t("salary.allowances.childcare.helper")}
+                      inputId="childcareAllowance"
+                      label={t("salary.allowances.childcare.label")}
+                    >
+                      <NumericInput
+                        id="childcareAllowance"
+                        name="childcareAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="50"
+                        hasError={Boolean(errors.childcareAllowance)}
+                        value={values.childcareAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("childcareAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+
+                    <CalculatorField
+                      errorMessage={errors.parkingAllowance}
+                      helperText={t("salary.allowances.parking.helper")}
+                      inputId="parkingAllowance"
+                      label={t("salary.allowances.parking.label")}
+                    >
+                      <NumericInput
+                        id="parkingAllowance"
+                        name="parkingAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="50"
+                        hasError={Boolean(errors.parkingAllowance)}
+                        value={values.parkingAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("parkingAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+
+                    <CalculatorField
+                      errorMessage={errors.mealAllowance}
+                      helperText={t("salary.allowances.meal.helper")}
+                      inputId="mealAllowance"
+                      label={t("salary.allowances.meal.label")}
+                    >
+                      <NumericInput
+                        id="mealAllowance"
+                        name="mealAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="50"
+                        hasError={Boolean(errors.mealAllowance)}
+                        value={values.mealAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("mealAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+
+                    <CalculatorField
+                      errorMessage={errors.phoneBillAllowance}
+                      helperText={t("salary.allowances.phoneBill.helper")}
+                      inputId="phoneBillAllowance"
+                      label={t("salary.allowances.phoneBill.label")}
+                    >
+                      <NumericInput
+                        id="phoneBillAllowance"
+                        name="phoneBillAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="25"
+                        hasError={Boolean(errors.phoneBillAllowance)}
+                        value={values.phoneBillAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("phoneBillAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+
+                    <CalculatorField
+                      errorMessage={errors.taxableAllowance}
+                      helperText={t("salary.allowances.taxable.helper")}
+                      inputId="taxableAllowance"
+                      label={t("salary.allowances.taxable.label")}
+                    >
+                      <NumericInput
+                        id="taxableAllowance"
+                        name="taxableAllowance"
+                        prefix={t("common.unit.rm")}
+                        formatThousands
+                        min="0"
+                        step="50"
+                        hasError={Boolean(errors.taxableAllowance)}
+                        value={values.taxableAllowance ?? 0}
+                        onValueChange={(next) =>
+                          handleValueChange("taxableAllowance", next)
+                        }
+                      />
+                    </CalculatorField>
+                  </div>
+
+                  {breakdown && breakdown.totalAllowances > 0 ? (
+                    <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border/80 bg-card px-3 py-2.5 text-xs">
+                      <div>
+                        <p className="text-muted-foreground">
+                          {t("salary.allowances.summary.total")}
+                        </p>
+                        <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                          {formatCurrency(breakdown.totalAllowances)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">
+                          {t("salary.allowances.summary.exempt")}
+                        </p>
+                        <p className="mt-0.5 font-semibold tabular-nums text-success-foreground">
+                          {formatCurrency(breakdown.taxExemptAllowances)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">
+                          {t("salary.allowances.summary.taxable")}
+                        </p>
+                        <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                          {formatCurrency(breakdown.taxableAllowances)}
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </FormSection>
 
           {epfApplies ? (
@@ -537,11 +811,14 @@ export function SalaryCalculator() {
                   "{pct}",
                   takeHomeShare,
                 )}
-                subtitle={`${t("salary.breakdown.basisPrefix")} ${formatCurrency(values.grossMonthlySalary)} ${t("salary.breakdown.basisAs")} ${t(workerCategoryLabelKeys[values.workerCategory]).toLowerCase()}${values.workerCategory === "foreign-worker" && values.foreignWorkerEpfOptIn ? t("salary.breakdown.epfOptedIn") : ""}${values.lindung24OptIn ? t("salary.breakdown.withLindung24") : ""}.`}
+                subtitle={`${t("salary.breakdown.basisPrefix")} ${formatCurrency(values.grossMonthlySalary)} ${t("salary.breakdown.basisAs")} ${t(workerCategoryLabelKeys[values.workerCategory]).toLowerCase()}${breakdown.totalAllowances > 0 ? t("salary.breakdown.withAllowances").replace("{amount}", formatCurrency(breakdown.totalAllowances)) : ""}${values.workerCategory === "foreign-worker" && values.foreignWorkerEpfOptIn ? t("salary.breakdown.epfOptedIn") : ""}${values.lindung24OptIn ? t("salary.breakdown.withLindung24").replace("{phase}", t(lindung24PhaseLabelKeys[values.lindung24Phase])) : ""}.`}
                 highlights={[
                   {
-                    label: t("salary.metric.grossMonthlySalary.term"),
-                    value: formatCurrency(breakdown.grossMonthlySalary),
+                    label:
+                      breakdown.totalAllowances > 0
+                        ? t("salary.metric.totalMonthlyGross.term")
+                        : t("salary.metric.grossMonthlySalary.term"),
+                    value: formatCurrency(breakdown.totalMonthlyGross),
                   },
                   {
                     label: t("salary.annualised.netTakeHome"),
@@ -597,6 +874,36 @@ export function SalaryCalculator() {
                   ]}
                 />
 
+                {breakdown.totalAllowances > 0 ? (
+                  <div className="border-t border-border/70 pt-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                      {t("salary.allowances.summary.heading")}
+                    </p>
+                    <div className="mt-2.5 divide-y divide-border/70">
+                      <div className="flex items-center justify-between py-2.5 text-sm">
+                        <span className="font-medium text-foreground">
+                          {t("salary.allowances.summary.total")}
+                        </span>
+                        <span className="font-semibold tabular-nums text-success-foreground">
+                          +{formatCurrency(breakdown.totalAllowances)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2 text-xs text-muted-foreground">
+                        <span>{t("salary.allowances.summary.exempt")}</span>
+                        <span className="font-medium tabular-nums">
+                          {formatCurrency(breakdown.taxExemptAllowances)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2 text-xs text-muted-foreground">
+                        <span>{t("salary.allowances.summary.taxable")}</span>
+                        <span className="font-medium tabular-nums">
+                          {formatCurrency(breakdown.taxableAllowances)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="border-t border-border/70 pt-4">
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     {t("salary.breakdown.monthlyDeductions")}
@@ -625,8 +932,12 @@ export function SalaryCalculator() {
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <MetricCard
-                    label={t("salary.employerCost.grossSalary")}
-                    value={formatCurrency(breakdown.grossMonthlySalary)}
+                    label={
+                      breakdown.totalAllowances > 0
+                        ? t("salary.metric.totalMonthlyGross.term")
+                        : t("salary.employerCost.grossSalary")
+                    }
+                    value={formatCurrency(breakdown.totalMonthlyGross)}
                   />
                   <MetricCard
                     label={t("salary.metric.totalEmployerCost.term")}

@@ -35,6 +35,7 @@ const STORAGE_KEY = "car-loan:form:v1";
 const defaultValues: CarLoanFormValues = {
   inputMode: "vehicle-price",
   vehiclePrice: 90000,
+  insuranceAndRoadTaxCost: 0,
   downPayment: 10000,
   financedPrincipal: 80000,
   rateMode: "variable-rate",
@@ -53,6 +54,10 @@ function validateCarLoanForm(value: unknown): CarLoanFormValues | null {
 }
 
 const metricDefinitionKeys: readonly GlossaryEntry[] = [
+  {
+    termKey: "carLoan.metric.otrPrice.term",
+    definitionKey: "carLoan.metric.otrPrice.definition",
+  },
   {
     termKey: "carLoan.metric.financedPrincipal.term",
     definitionKey: "carLoan.metric.financedPrincipal.definition",
@@ -123,6 +128,8 @@ export function CarLoanCalculator() {
   const isCustomised =
     values.inputMode !== defaultValues.inputMode ||
     values.vehiclePrice !== defaultValues.vehiclePrice ||
+    (values.insuranceAndRoadTaxCost ?? 0) !==
+      (defaultValues.insuranceAndRoadTaxCost ?? 0) ||
     values.downPayment !== defaultValues.downPayment ||
     values.financedPrincipal !== defaultValues.financedPrincipal ||
     values.rateMode !== defaultValues.rateMode ||
@@ -133,15 +140,21 @@ export function CarLoanCalculator() {
     values.earlySettlementEnabled !== defaultValues.earlySettlementEnabled ||
     values.earlySettlementMonth !== defaultValues.earlySettlementMonth;
 
-  const computedFinanced = Math.max(values.vehiclePrice - values.downPayment, 0);
+  const insuranceAndRoadTaxCost = Math.max(
+    values.insuranceAndRoadTaxCost ?? 0,
+    0,
+  );
+  const otrPrice = Math.max(values.vehiclePrice, 0) + insuranceAndRoadTaxCost;
+  const computedFinanced = Math.max(
+    otrPrice - Math.max(values.downPayment, 0),
+    0,
+  );
   const ltvHint =
-    values.inputMode === "vehicle-price" && values.vehiclePrice > 0
-      ? t("carLoan.hint.financed")
-          .replace("{amount}", formatCurrency(computedFinanced))
-          .replace(
-            "{ltv}",
-            formatPercentage((computedFinanced / values.vehiclePrice) * 100),
-          )
+    values.inputMode === "vehicle-price" && otrPrice > 0
+      ? t("carLoan.hint.financed").replace(
+          "{ltv}",
+          formatPercentage((computedFinanced / otrPrice) * 100),
+        )
       : undefined;
 
   const totalMonths = Math.max(Math.round(values.tenureYears * 12), 1);
@@ -153,13 +166,18 @@ export function CarLoanCalculator() {
     .replace("{total}", String(totalMonths));
 
   const downPaymentPresets =
-    values.vehiclePrice > 0
+    otrPrice > 0
       ? [
-          { label: "10%", value: Math.round(values.vehiclePrice * 0.1) },
-          { label: "20%", value: Math.round(values.vehiclePrice * 0.2) },
-          { label: "30%", value: Math.round(values.vehiclePrice * 0.3) },
+          { label: "10%", value: Math.round(otrPrice * 0.1) },
+          { label: "20%", value: Math.round(otrPrice * 0.2) },
+          { label: "30%", value: Math.round(otrPrice * 0.3) },
         ]
       : undefined;
+
+  const showOtrSummaryCard =
+    values.inputMode === "vehicle-price" &&
+    projection !== null &&
+    projection.insuranceAndRoadTaxCost > 0;
 
   const settlementPresets = [12, 24, 36, 48]
     .filter((month) => month < totalMonths)
@@ -213,35 +231,62 @@ export function CarLoanCalculator() {
         </div>
 
         {values.inputMode === "vehicle-price" ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CalculatorField
-              errorMessage={errors.vehiclePrice}
-              helperText={t("carLoan.field.vehiclePrice.helper")}
-              inputId="vehiclePrice"
-              label={t("carLoan.field.vehiclePrice.label")}
-            >
-              <NumericInput
-                id="vehiclePrice"
-                name="vehiclePrice"
-                prefix={t("common.unit.rm")}
-                formatThousands
-                min="0"
-                step="1000"
-                hasError={Boolean(errors.vehiclePrice)}
-                value={values.vehiclePrice}
-                onValueChange={(next) =>
-                  handleValueChange("vehiclePrice", next)
-                }
-                presets={[
-                  { label: "RM 60k", value: 60000 },
-                  { label: "RM 90k", value: 90000 },
-                  { label: "RM 150k", value: 150000 },
-                ]}
-              />
-            </CalculatorField>
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CalculatorField
+                errorMessage={errors.vehiclePrice}
+                helperText={t("carLoan.field.vehiclePrice.helper")}
+                inputId="vehiclePrice"
+                label={t("carLoan.field.vehiclePrice.label")}
+              >
+                <NumericInput
+                  id="vehiclePrice"
+                  name="vehiclePrice"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="1000"
+                  hasError={Boolean(errors.vehiclePrice)}
+                  value={values.vehiclePrice}
+                  onValueChange={(next) =>
+                    handleValueChange("vehiclePrice", next)
+                  }
+                  presets={[
+                    { label: "RM 60k", value: 60000 },
+                    { label: "RM 90k", value: 90000 },
+                    { label: "RM 150k", value: 150000 },
+                  ]}
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.insuranceAndRoadTaxCost}
+                helperText={t("carLoan.field.insuranceAndRoadTaxCost.helper")}
+                inputId="insuranceAndRoadTaxCost"
+                label={t("carLoan.field.insuranceAndRoadTaxCost.label")}
+              >
+                <NumericInput
+                  id="insuranceAndRoadTaxCost"
+                  name="insuranceAndRoadTaxCost"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="100"
+                  hasError={Boolean(errors.insuranceAndRoadTaxCost)}
+                  value={values.insuranceAndRoadTaxCost ?? 0}
+                  onValueChange={(next) =>
+                    handleValueChange("insuranceAndRoadTaxCost", next)
+                  }
+                  presets={[
+                    { label: "RM 0", value: 0 },
+                    { label: "RM 2.5k", value: 2500 },
+                    { label: "RM 4k", value: 4000 },
+                  ]}
+                />
+              </CalculatorField>
+            </div>
 
             <CalculatorField
-              derivedHint={ltvHint}
               errorMessage={errors.downPayment}
               helperText={t("carLoan.field.downPayment.helper")}
               inputId="downPayment"
@@ -260,6 +305,48 @@ export function CarLoanCalculator() {
                 presets={downPaymentPresets}
               />
             </CalculatorField>
+
+            <div className="grid gap-3 rounded-2xl border border-border bg-surface-subtle/60 p-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label
+                  htmlFor="otrPrice"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  {t("carLoan.derived.otrPrice.label")}
+                </label>
+                <output
+                  id="otrPrice"
+                  htmlFor="vehiclePrice insuranceAndRoadTaxCost"
+                  className="mt-1 block text-lg font-semibold tabular-nums text-foreground"
+                >
+                  {formatCurrency(otrPrice)}
+                </output>
+                <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                  {t("carLoan.derived.otrPrice.helper")}
+                </p>
+              </div>
+
+              <div className="min-w-0 border-t border-border/70 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                <label
+                  htmlFor="totalFinancing"
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  {t("carLoan.derived.totalFinancing.label")}
+                </label>
+                <output
+                  id="totalFinancing"
+                  htmlFor="vehiclePrice insuranceAndRoadTaxCost downPayment"
+                  className="mt-1 block text-lg font-semibold tabular-nums text-primary"
+                >
+                  {formatCurrency(computedFinanced)}
+                </output>
+                {ltvHint ? (
+                  <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                    {ltvHint}
+                  </p>
+                ) : null}
+              </div>
+            </div>
           </div>
         ) : (
           <CalculatorField
@@ -453,7 +540,19 @@ export function CarLoanCalculator() {
             />
 
             <section className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
-              <div className="grid gap-3.5 sm:grid-cols-3">
+              <div
+                className={
+                  showOtrSummaryCard
+                    ? "grid gap-3.5 sm:grid-cols-2"
+                    : "grid gap-3.5 sm:grid-cols-3"
+                }
+              >
+                {showOtrSummaryCard ? (
+                  <MetricCard
+                    label={t("carLoan.metric.otrPrice.term")}
+                    value={formatCurrency(projection.otrPrice)}
+                  />
+                ) : null}
                 <MetricCard
                   label={t("carLoan.metric.financedPrincipal.term")}
                   value={formatCurrency(

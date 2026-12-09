@@ -4,7 +4,10 @@ import {
   EIS_RATE,
   EPF_FOREIGN_WORKER_EMPLOYER_FLAT,
   EPF_STATUTORY_EMPLOYEE_RATE,
-  LINDUNG24_PREMIUM_SCHEDULE,
+  LHDN_CHILDCARE_ALLOWANCE_MONTHLY_EXEMPT_CAP,
+  LHDN_TRAVEL_ALLOWANCE_MONTHLY_EXEMPT_CAP,
+  LINDUNG24_CONTRIBUTION_SCHEDULE,
+  LINDUNG24_PHASE_SCHEDULE,
   PCB_ANNUAL_EPF_RELIEF_CAP,
   PCB_ANNUAL_INDIVIDUAL_RELIEF,
   PCB_ANNUAL_SCHEDULE,
@@ -15,6 +18,7 @@ import {
   SOCSO_EIS_ONLY_SCHEDULE,
   SOCSO_FIRST_CATEGORY_SCHEDULE,
   SOCSO_INVALIDITY_AGE_CUTOFF,
+  type Lindung24Phase,
   type SalaryAnnualProjection,
   type SalaryBreakdownResult,
   type SalaryCalculatorFormValues,
@@ -23,6 +27,91 @@ import {
 import { roundToCents } from "@/utils/round-to-cents";
 
 const DEFAULT_AGE = 30;
+// PERKESO effective dates follow Malaysia Time (MYT, UTC+8, no DST).
+const MYT_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+export function getActiveLindung24Phase(
+  date: Date = new Date(),
+): Lindung24Phase {
+  const myt = new Date(date.getTime() + MYT_OFFSET_MS);
+  const yearMonth = myt.getUTCFullYear() * 100 + (myt.getUTCMonth() + 1);
+
+  const phase3Start =
+    LINDUNG24_PHASE_SCHEDULE["phase-3"].effectiveStartYear * 100 +
+    LINDUNG24_PHASE_SCHEDULE["phase-3"].effectiveStartMonth;
+  if (yearMonth >= phase3Start) {
+    return "phase-3";
+  }
+
+  const phase2Start =
+    LINDUNG24_PHASE_SCHEDULE["phase-2"].effectiveStartYear * 100 +
+    LINDUNG24_PHASE_SCHEDULE["phase-2"].effectiveStartMonth;
+  if (yearMonth >= phase2Start) {
+    return "phase-2";
+  }
+
+  return "phase-1";
+}
+
+interface AllowanceSummary {
+  totalAllowances: number;
+  taxExemptAllowances: number;
+  taxableAllowances: number;
+  epfLiableAllowances: number;
+  perkesoLiableAllowances: number;
+}
+
+function calculateAllowanceSummary(
+  values: SalaryCalculatorFormValues,
+): AllowanceSummary {
+  if (!values.allowancesEnabled) {
+    return {
+      totalAllowances: 0,
+      taxExemptAllowances: 0,
+      taxableAllowances: 0,
+      epfLiableAllowances: 0,
+      perkesoLiableAllowances: 0,
+    };
+  }
+
+  const travel = Math.max(values.travelAllowance ?? 0, 0);
+  const childcare = Math.max(values.childcareAllowance ?? 0, 0);
+  const parking = Math.max(values.parkingAllowance ?? 0, 0);
+  const meal = Math.max(values.mealAllowance ?? 0, 0);
+  const phoneBill = Math.max(values.phoneBillAllowance ?? 0, 0);
+  const taxable = Math.max(values.taxableAllowance ?? 0, 0);
+
+  const totalAllowances = roundToCents(
+    travel + childcare + parking + meal + phoneBill + taxable,
+  );
+  const exemptTravel = Math.min(
+    travel,
+    LHDN_TRAVEL_ALLOWANCE_MONTHLY_EXEMPT_CAP,
+  );
+  const exemptChildcare = Math.min(
+    childcare,
+    LHDN_CHILDCARE_ALLOWANCE_MONTHLY_EXEMPT_CAP,
+  );
+
+  const taxExemptAllowances = roundToCents(
+    exemptTravel + exemptChildcare + parking + meal + phoneBill,
+  );
+  const taxableAllowances = roundToCents(totalAllowances - taxExemptAllowances);
+
+  // EPF Act 1991 s.2 and PERKESO Act 4 s.2(24) / Act 800 exclude travelling
+  // allowances and verified bill reimbursements from statutory wages.
+  const statutoryLiableAllowances = roundToCents(
+    childcare + parking + meal + taxable,
+  );
+
+  return {
+    totalAllowances,
+    taxExemptAllowances,
+    taxableAllowances,
+    epfLiableAllowances: statutoryLiableAllowances,
+    perkesoLiableAllowances: statutoryLiableAllowances,
+  };
+}
 
 interface EpfContribution {
   employeeAmount: number;
@@ -38,9 +127,11 @@ function normalizeEpfRate(
   return rate / 100;
 }
 
-function calculateEpf(values: SalaryCalculatorFormValues): EpfContribution {
+function calculateEpf(
+  values: SalaryCalculatorFormValues,
+  epfWageBase: number,
+): EpfContribution {
   const {
-    grossMonthlySalary,
     workerCategory,
     foreignWorkerEpfOptIn,
     employeeEpfRate,
@@ -59,10 +150,10 @@ function calculateEpf(values: SalaryCalculatorFormValues): EpfContribution {
     );
     const employerFlat =
       employerEpfRate !== undefined
-        ? grossMonthlySalary * normalizeEpfRate(employerEpfRate, 0.12)
+        ? epfWageBase * normalizeEpfRate(employerEpfRate, 0.12)
         : EPF_FOREIGN_WORKER_EMPLOYER_FLAT;
     return {
-      employeeAmount: grossMonthlySalary * empRate,
+      employeeAmount: epfWageBase * empRate,
       employerAmount: employerFlat,
     };
   }
@@ -73,12 +164,12 @@ function calculateEpf(values: SalaryCalculatorFormValues): EpfContribution {
   );
   const empRateEmployer = normalizeEpfRate(
     employerEpfRate,
-    grossMonthlySalary <= 5000 ? 0.13 : 0.12,
+    epfWageBase <= 5000 ? 0.13 : 0.12,
   );
 
   return {
-    employeeAmount: grossMonthlySalary * empRate,
-    employerAmount: grossMonthlySalary * empRateEmployer,
+    employeeAmount: epfWageBase * empRate,
+    employerAmount: epfWageBase * empRateEmployer,
   };
 }
 
@@ -89,10 +180,13 @@ interface SocsoEntry {
   employerInvalidity: number;
 }
 
-function calculateSocso(values: SalaryCalculatorFormValues): SocsoEntry {
-  const { grossMonthlySalary, workerCategory } = values;
+function calculateSocso(
+  values: SalaryCalculatorFormValues,
+  perkesoWageBase: number,
+): SocsoEntry {
+  const { workerCategory } = values;
   const isForeign = workerCategory === "foreign-worker";
-  const cappedSalary = Math.min(grossMonthlySalary, SOCSO_CEILING);
+  const cappedSalary = Math.min(perkesoWageBase, SOCSO_CEILING);
   const isEmploymentInjuryOnly =
     isForeign || DEFAULT_AGE >= SOCSO_INVALIDITY_AGE_CUTOFF;
   const schedule = isEmploymentInjuryOnly
@@ -133,15 +227,18 @@ interface EisContribution {
   employerAmount: number;
 }
 
-function calculateEis(values: SalaryCalculatorFormValues): EisContribution {
-  const { grossMonthlySalary, workerCategory } = values;
+function calculateEis(
+  values: SalaryCalculatorFormValues,
+  perkesoWageBase: number,
+): EisContribution {
+  const { workerCategory } = values;
   const isForeign = workerCategory === "foreign-worker";
 
   if (isForeign || DEFAULT_AGE >= EIS_AGE_CUTOFF) {
     return { employeeAmount: 0, employerAmount: 0 };
   }
 
-  const cappedSalary = Math.min(grossMonthlySalary, EIS_CEILING);
+  const cappedSalary = Math.min(perkesoWageBase, EIS_CEILING);
   const amount = cappedSalary * EIS_RATE;
 
   return { employeeAmount: amount, employerAmount: amount };
@@ -149,15 +246,20 @@ function calculateEis(values: SalaryCalculatorFormValues): EisContribution {
 
 function calculatePcb(
   values: SalaryCalculatorFormValues,
+  pcbTaxableIncome: number,
   employeeEpf: number,
 ): number {
-  const { grossMonthlySalary, workerCategory } = values;
+  const { workerCategory, foreignWorkerPcbRate } = values;
 
   if (workerCategory === "foreign-worker") {
-    return grossMonthlySalary * PCB_FOREIGN_WORKER_FLAT_RATE;
+    const rate =
+      foreignWorkerPcbRate !== undefined
+        ? foreignWorkerPcbRate / 100
+        : PCB_FOREIGN_WORKER_FLAT_RATE;
+    return roundToCents(pcbTaxableIncome * rate);
   }
 
-  const annualGross = grossMonthlySalary * 12;
+  const annualGross = pcbTaxableIncome * 12;
   const allowableAnnualEpf = Math.min(
     employeeEpf * 12,
     PCB_ANNUAL_EPF_RELIEF_CAP,
@@ -192,31 +294,56 @@ function calculatePcb(
   return roundToCents(annualTaxAfterRebate / 12);
 }
 
-function calculateLindung24(values: SalaryCalculatorFormValues): number {
-  const { grossMonthlySalary, lindung24OptIn } = values;
+function calculateLindung24(
+  values: SalaryCalculatorFormValues,
+  perkesoWageBase: number,
+): number {
+  const { lindung24OptIn, lindung24Phase } = values;
 
   if (!lindung24OptIn) {
     return 0;
   }
 
+  const cappedSalary = Math.min(perkesoWageBase, SOCSO_CEILING);
+
   // Gap-free upper-bound match so decimal salaries never fall between brackets.
-  const bracket = LINDUNG24_PREMIUM_SCHEDULE.find(
-    (b) => grossMonthlySalary <= b.salaryMax,
+  const bracket = LINDUNG24_CONTRIBUTION_SCHEDULE.find(
+    (b) => cappedSalary <= b.salaryMax,
   );
 
-  return bracket ? bracket.premium : 0;
+  if (!bracket) {
+    return 0;
+  }
+
+  switch (lindung24Phase) {
+    case "phase-1":
+      return bracket.phase1;
+    case "phase-2":
+      return bracket.phase2;
+    case "phase-3":
+      return bracket.phase3;
+  }
 }
 
 export function calculateSalaryBreakdown(
   values: SalaryCalculatorFormValues,
 ): SalaryBreakdownResult {
   const { grossMonthlySalary } = values;
+  const allowances = calculateAllowanceSummary(values);
 
-  const epf = calculateEpf(values);
-  const socso = calculateSocso(values);
-  const eis = calculateEis(values);
-  const pcbAmount = calculatePcb(values, epf.employeeAmount);
-  const lindung24Amount = calculateLindung24(values);
+  const epfWageBase = grossMonthlySalary + allowances.epfLiableAllowances;
+  const perkesoWageBase =
+    grossMonthlySalary + allowances.perkesoLiableAllowances;
+  const pcbTaxableIncome = grossMonthlySalary + allowances.taxableAllowances;
+  const totalMonthlyGross = roundToCents(
+    grossMonthlySalary + allowances.totalAllowances,
+  );
+
+  const epf = calculateEpf(values, epfWageBase);
+  const socso = calculateSocso(values, perkesoWageBase);
+  const eis = calculateEis(values, perkesoWageBase);
+  const pcbAmount = calculatePcb(values, pcbTaxableIncome, epf.employeeAmount);
+  const lindung24Amount = calculateLindung24(values, perkesoWageBase);
 
   const employeeDeductions: SalaryDeductionLine[] = [];
   const employerContributions: SalaryDeductionLine[] = [];
@@ -304,11 +431,15 @@ export function calculateSalaryBreakdown(
 
   return {
     grossMonthlySalary,
+    totalAllowances: allowances.totalAllowances,
+    taxExemptAllowances: allowances.taxExemptAllowances,
+    taxableAllowances: allowances.taxableAllowances,
+    totalMonthlyGross,
     employeeDeductions,
     totalEmployeeDeductions,
-    netMonthlySalary: grossMonthlySalary - totalEmployeeDeductions,
+    netMonthlySalary: totalMonthlyGross - totalEmployeeDeductions,
     employerContributions,
-    totalEmployerCost: grossMonthlySalary + totalEmployerContributions,
+    totalEmployerCost: totalMonthlyGross + totalEmployerContributions,
   };
 }
 
@@ -323,6 +454,10 @@ export function calculateAnnualProjection(
 
   return {
     grossAnnualSalary: result.grossMonthlySalary * 12,
+    totalAnnualAllowances: result.totalAllowances * 12,
+    taxExemptAnnualAllowances: result.taxExemptAllowances * 12,
+    taxableAnnualAllowances: result.taxableAllowances * 12,
+    totalAnnualGross: result.totalMonthlyGross * 12,
     employeeDeductions: result.employeeDeductions.map(multiply),
     totalEmployeeDeductions: result.totalEmployeeDeductions * 12,
     netAnnualSalary: result.netMonthlySalary * 12,

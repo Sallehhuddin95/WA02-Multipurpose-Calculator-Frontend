@@ -158,4 +158,79 @@ describe("PropertyInvestmentCalculator", () => {
       screen.getAllByText(/reit \(instalment \+ costs\)/i).length,
     ).toBeGreaterThan(0);
   });
+
+  it("keeps one-off upfront costs unchecked by default, auto-calculates MOT when checked, and supports Free MOT plus renovation and other costs", async () => {
+    const user = userEvent.setup();
+    render(<PropertyInvestmentCalculator />);
+
+    const oneOffCheckbox = screen.getByRole("checkbox", {
+      name: /include one-off upfront costs/i,
+    });
+    expect(oneOffCheckbox).not.toBeChecked();
+    expect(
+      screen.queryByLabelText(/^mot & stamp duty$/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(oneOffCheckbox);
+
+    // Default purchase price is RM 450,000 -> Auto MOT = RM 8,000.00
+    expect(screen.getByLabelText(/^mot & stamp duty$/i)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/^renovation & furnishing$/i),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^other one-off costs$/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /auto \(rm\s+8,000\.00\)/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("RM 8,000.00").length).toBeGreaterThan(0);
+
+    // Updating purchase price to RM 500,000 updates auto MOT to RM 9,000.00 live
+    fireEvent.change(screen.getByLabelText(/purchase price/i), {
+      target: { value: "500000" },
+    });
+    expect(
+      screen.getByRole("button", { name: /auto \(rm\s+9,000\.00\)/i }),
+    ).toBeInTheDocument();
+
+    // Selecting Free MOT sets MOT to RM 0, and adding reno + POC/POT updates total
+    await user.click(screen.getByRole("button", { name: /free mot/i }));
+    expect(screen.getByLabelText(/^mot & stamp duty$/i)).toHaveValue("0");
+
+    fireEvent.change(screen.getByLabelText(/^renovation & furnishing$/i), {
+      target: { value: "25000" },
+    });
+    fireEvent.change(screen.getByLabelText(/^other one-off costs$/i), {
+      target: { value: "3500" },
+    });
+
+    expect(screen.getAllByText("RM 28,500.00").length).toBeGreaterThan(0);
+
+    // Clicking Auto restores auto MOT (RM 9,000 + RM 25,000 + RM 3,500 = RM 37,500)
+    await user.click(
+      screen.getByRole("button", { name: /auto \(rm\s+9,000\.00\)/i }),
+    );
+    expect(screen.getAllByText("RM 37,500.00").length).toBeGreaterThan(0);
+  });
+
+  it("rejects negative one-off costs while enabled and ignores them once unchecked", async () => {
+    const user = userEvent.setup();
+    render(<PropertyInvestmentCalculator />);
+
+    const oneOffCheckbox = screen.getByRole("checkbox", {
+      name: /include one-off upfront costs/i,
+    });
+    await user.click(oneOffCheckbox);
+
+    fireEvent.change(screen.getByLabelText(/^renovation & furnishing$/i), {
+      target: { value: "-5000" },
+    });
+
+    expect(
+      await screen.findByText(/renovation & furnishing cost cannot be negative/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/property overview/i)).not.toBeInTheDocument();
+
+    await user.click(oneOffCheckbox);
+    expect(screen.getByText(/property overview/i)).toBeInTheDocument();
+  });
 });

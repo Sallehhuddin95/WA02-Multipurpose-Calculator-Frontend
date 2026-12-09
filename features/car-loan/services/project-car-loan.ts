@@ -7,18 +7,38 @@ import type {
   CarLoanSummary,
 } from "@/features/car-loan/types/car-loan";
 
-function getFinancedPrincipal(values: CarLoanFormValues): number {
+function getFinancingBreakdown(values: CarLoanFormValues): {
+  insuranceAndRoadTaxCost: number;
+  otrPrice: number;
+  financedPrincipal: number;
+} {
   if (values.inputMode === "financed-principal") {
-    return values.financedPrincipal;
+    return {
+      insuranceAndRoadTaxCost: 0,
+      otrPrice: values.financedPrincipal,
+      financedPrincipal: values.financedPrincipal,
+    };
   }
 
-  return Math.max(values.vehiclePrice - values.downPayment, 0);
+  const insuranceAndRoadTaxCost = Math.max(
+    values.insuranceAndRoadTaxCost ?? 0,
+    0,
+  );
+  const otrPrice = values.vehiclePrice + insuranceAndRoadTaxCost;
+  const financedPrincipal = Math.max(otrPrice - values.downPayment, 0);
+
+  return {
+    insuranceAndRoadTaxCost,
+    otrPrice,
+    financedPrincipal,
+  };
 }
 
 export function projectCarLoan(
   values: CarLoanFormValues,
 ): CarLoanProjectionResult {
-  const financedPrincipal = getFinancedPrincipal(values);
+  const { financedPrincipal, insuranceAndRoadTaxCost, otrPrice } =
+    getFinancingBreakdown(values);
 
   if (values.rateMode === "variable-rate") {
     const amortization = buildAmortizationSchedule({
@@ -36,7 +56,12 @@ export function projectCarLoan(
     };
 
     if (!values.earlySettlementEnabled) {
-      return { loanSummary, settlement: null };
+      return {
+        otrPrice,
+        insuranceAndRoadTaxCost,
+        loanSummary,
+        settlement: null,
+      };
     }
 
     const settlementRow =
@@ -46,6 +71,8 @@ export function projectCarLoan(
       : 0;
 
     return {
+      otrPrice,
+      insuranceAndRoadTaxCost,
       loanSummary,
       settlement: {
         rateMode: "variable-rate",
@@ -66,7 +93,12 @@ export function projectCarLoan(
   });
 
   if (!values.earlySettlementEnabled) {
-    return { loanSummary, settlement: null };
+    return {
+      otrPrice,
+      insuranceAndRoadTaxCost,
+      loanSummary,
+      settlement: null,
+    };
   }
 
   const settlementSummary = calculateRuleOf78Settlement({
@@ -79,6 +111,8 @@ export function projectCarLoan(
   });
 
   return {
+    otrPrice,
+    insuranceAndRoadTaxCost,
     loanSummary,
     settlement: {
       rateMode: "fixed-rate",

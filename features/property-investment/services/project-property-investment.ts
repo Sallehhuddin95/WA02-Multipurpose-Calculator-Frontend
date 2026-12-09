@@ -10,6 +10,46 @@ import type {
   ReitYearRow,
 } from "@/features/property-investment/types/property-investment";
 import { REIT_STRATEGY_IDS } from "@/features/property-investment/types/property-investment";
+import { roundToCents } from "@/utils/round-to-cents";
+
+// Stamp Act 1949, First Schedule Item 32(a) - Malaysian citizen & PR
+// progressive Memorandum of Transfer (MOT) residential stamp duty tiers.
+export function calculateMalaysiaMotStampDuty(purchasePrice: number): number {
+  if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) {
+    return 0;
+  }
+
+  let duty = Math.min(purchasePrice, 100000) * 0.01;
+
+  if (purchasePrice > 100000) {
+    duty += Math.min(purchasePrice - 100000, 400000) * 0.02;
+  }
+
+  if (purchasePrice > 500000) {
+    duty += Math.min(purchasePrice - 500000, 500000) * 0.03;
+  }
+
+  if (purchasePrice > 1000000) {
+    duty += (purchasePrice - 1000000) * 0.04;
+  }
+
+  return roundToCents(duty);
+}
+
+function getOneOffUpfrontCosts(values: PropertyInvestmentFormValues): number {
+  if (!values.oneOffCostsEnabled) {
+    return 0;
+  }
+
+  const motCost =
+    values.motStampDuty !== undefined
+      ? values.motStampDuty
+      : calculateMalaysiaMotStampDuty(values.purchasePrice);
+  const renovationCost = values.renovationAndFurnishingCost ?? 0;
+  const otherCosts = values.otherOneOffCosts ?? 0;
+
+  return roundToCents(motCost + renovationCost + otherCosts);
+}
 
 function getFinancedMrttCost(values: PropertyInvestmentFormValues): number {
   return values.insuranceType === "mrtt" &&
@@ -115,7 +155,9 @@ export function projectPropertyInvestment(
   const exitValue = getExitValue(values);
   const equityAtSale = exitValue - remainingLoanBalance;
   const upfrontMrttMlttCost = getUpfrontMrttCost(values);
-  const initialCashOutflow = downPaymentAmount + upfrontMrttMlttCost;
+  const oneOffUpfrontCosts = getOneOffUpfrontCosts(values);
+  const initialCashOutflow =
+    downPaymentAmount + upfrontMrttMlttCost + oneOffUpfrontCosts;
   const cumulativeUserCashOutflow =
     initialCashOutflow + cumulativeOutOfPocketCash;
   const propertyNetReturn =
@@ -191,6 +233,7 @@ export function projectPropertyInvestment(
     property: {
       loanPrincipal,
       monthlyInstalment: amortization.monthlyInstalment,
+      oneOffUpfrontCosts,
       exitValue,
       remainingLoanBalance,
       equityAtSale,

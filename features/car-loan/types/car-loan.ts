@@ -12,6 +12,7 @@ export type CarLoanRateMode = (typeof CAR_LOAN_RATE_MODES)[number];
 export interface CarLoanFormValues {
   inputMode: CarLoanInputMode;
   vehiclePrice: number;
+  insuranceAndRoadTaxCost?: number;
   downPayment: number;
   financedPrincipal: number;
   rateMode: CarLoanRateMode;
@@ -49,6 +50,8 @@ export type CarLoanSettlement =
   | { rateMode: "variable-rate"; summary: CarLoanVariableSettlementSummary };
 
 export interface CarLoanProjectionResult {
+  otrPrice: number;
+  insuranceAndRoadTaxCost: number;
   loanSummary: CarLoanSummary;
   settlement: CarLoanSettlement | null;
 }

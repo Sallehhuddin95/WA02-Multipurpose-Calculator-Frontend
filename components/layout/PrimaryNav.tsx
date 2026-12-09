@@ -34,10 +34,10 @@ export function PrimaryNav() {
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                className={`inline-flex items-center rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   isActive
-                    ? "border-primary bg-surface-tint text-accent-foreground font-semibold"
-                    : "border-transparent text-muted-foreground hover:bg-card hover:text-foreground"
+                    ? "border-primary bg-surface-tint font-semibold text-accent-foreground"
+                    : "border-transparent font-medium text-muted-foreground hover:bg-card hover:text-foreground"
                 }`}
               >
                 {t(item.labelKey)}

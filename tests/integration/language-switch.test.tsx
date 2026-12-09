@@ -84,4 +84,33 @@ describe("LanguageSwitch", () => {
     expect(document.cookie).toContain("locale=ms");
     expect(refreshMock).toHaveBeenCalledTimes(1);
   });
+
+  it("exposes a labelled language group with native-name tooltips and toggles back to English", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <I18nProvider initialLocale="en">
+        <LanguageSwitch />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole("group", { name: "Language" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Switch to English" }),
+    ).toHaveAttribute("title", "English");
+    expect(
+      screen.getByRole("button", { name: "Switch to Malay" }),
+    ).toHaveAttribute("title", "Bahasa Melayu");
+
+    await user.click(screen.getByRole("button", { name: "Switch to Malay" }));
+    expect(screen.getByRole("group", { name: "Bahasa" })).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Tukar ke Bahasa Inggeris" }),
+    );
+    expect(screen.getByRole("group", { name: "Language" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Switch to English" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
 });

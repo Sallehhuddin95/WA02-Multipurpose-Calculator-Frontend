@@ -16,7 +16,7 @@ This feature includes:
 
 - one leveraged buy-to-rent property scenario
 - two REIT comparison scenarios over the same holding period, each mirroring the property strategy's ongoing monthly cash commitment instead of a one-time lump sum
-- user-defined purchase price, financing, rental, expense, and sale assumptions
+- user-defined purchase price, financing, rental, expense, optional one-off upfront costs (MOT & stamp duty with Malaysian tiered auto-calculation, renovation & furnishing, and other one-off costs such as legal/valuation/POC/POT), and sale assumptions
 - user-defined REIT initial capital (optional, may be zero) and annual return assumption for the same time horizon
 - yearly projection outputs for property equity, rental cash flow, expenses, loan balance, and REIT value growth for both REIT strategies
 - a summary comparison of final net proceeds, cumulative out-of-pocket cash paid, and total net return across the property strategy and both REIT strategies
@@ -28,7 +28,7 @@ This feature includes:
 - progressive tax, RPGT, income-tax, zakat, or inflation modeling in v1
 - renovation financing, refinancing, restructuring, or default scenarios
 - stochastic market simulation or Monte Carlo analysis
-- bank-specific legal fees, stamp duty breakdowns, or exact conveyancing workflows unless later specified in a narrower follow-up spec
+- bank-specific conveyancing workflows or legal fee schedules (legal, valuation, and POC/POT costs can be entered as a lump sum under other one-off costs)
 - server-side persistence or account-based scenario management
 
 ## Actors
@@ -63,6 +63,10 @@ This feature includes:
 - annual fire insurance
 - other annual costs
 - MRTT or MLTT insurance type, with MRTT paid upfront or financed into the loan, and MLTT paid as a recurring annual premium outside the loan
+- optional one-off upfront costs toggle (defaults to off); when checked, exposes:
+  - MOT & stamp duty - defaults to auto-calculated Malaysian residential transfer stamp duty tiers (Stamp Act 1949, First Schedule Item 32(a): 1% first RM 100k, 2% next RM 400k, 3% next RM 500k, 4% above RM 1m), with quick Free MOT (RM 0) and manual override support
+  - renovation & furnishing cost (defaults to RM 0)
+  - other one-off costs such as legal fees, valuation, loan stamp duty, and POC/POT (defaults to RM 0)
 - expected annual property appreciation rate or exit sale price
 - REIT initial capital amount (optional; zero is allowed)
 - REIT annual distribution or total return assumption
@@ -87,6 +91,7 @@ The initial release uses one explicit projection model so the property and REIT 
 - MRTT and MLTT are treated differently because of how each is normally paid:
   - MRTT is a one-time premium; the user chooses whether it is added to the initial cash outflow (upfront) or added to the loan principal (financed).
   - MLTT is a recurring annual premium included in annual property expenses; it is never added to the loan principal or the initial cash outflow.
+- When the optional one-off upfront costs toggle is enabled, MOT & stamp duty (auto-calculated from `purchasePrice` unless overridden), renovation & furnishing, and other one-off upfront costs are added to `initialCashOutflow`, increasing `cumulativeUserCashOutflow` and reducing property `netReturn` without changing loan principal, monthly instalment, or recurring annual expenses.
 - Net annual rental cash flow is gross rent minus annual property expenses and loan instalments paid during the year.
 
 ### Property Exit Model
@@ -165,7 +170,8 @@ The REIT comparison evaluates two REIT strategies so that REIT investing commits
 - Both REIT paths' monthly contribution amounts are derived from the property strategy's scheduled monthly instalment, with the second path also including the property's monthly-equivalent recurring costs.
 - The result identifies the leading strategy among the property path and both REIT paths using net return over the same horizon.
 - If the property is sold before loan maturity, the remaining loan balance is deducted from exit proceeds and shown explicitly.
-- Invalid inputs are rejected before comparison results are shown.
+- The property path supports an optional one-off upfront costs toggle (off by default) covering auto-calculated or overridden MOT & stamp duty (including Free MOT at RM 0), renovation & furnishing, and other one-off upfront costs (legal, valuation, POC/POT), adding them directly to initial cash outflow and cumulative cash outflow.
+- Invalid inputs are rejected before comparison results are shown, and negative one-off costs are validated only while the one-off costs toggle is enabled.
 
 ## Related Specs
 

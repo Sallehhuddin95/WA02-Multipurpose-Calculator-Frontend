@@ -8,11 +8,70 @@ export const WORKER_CATEGORIES = [
 
 export type WorkerCategory = (typeof WORKER_CATEGORIES)[number];
 
+export const LINDUNG24_PHASES = ["phase-1", "phase-2", "phase-3"] as const;
+
+export type Lindung24Phase = (typeof LINDUNG24_PHASES)[number];
+
+export interface Lindung24PhaseInfo {
+  phase: Lindung24Phase;
+  rate: number;
+  effectiveStartYear: number;
+  effectiveStartMonth: number;
+  effectiveEndYear: number | null;
+  effectiveEndMonth: number | null;
+  maxMonthlyContribution: number;
+}
+
+// PERKESO Skim Kemalangan Bukan Bencana Kerja (SKBBK / LINDUNG 24 Jam).
+// Act A1788 & Pekeliling Majikan Bil. 2 Tahun 2026 (effective 1 June 2026).
+// 100% employee-borne across three statutory phases, capped at RM 6,000 wage ceiling.
+export const LINDUNG24_PHASE_SCHEDULE: Record<
+  Lindung24Phase,
+  Lindung24PhaseInfo
+> = {
+  "phase-1": {
+    phase: "phase-1",
+    rate: 0.0075,
+    effectiveStartYear: 2026,
+    effectiveStartMonth: 6,
+    effectiveEndYear: 2028,
+    effectiveEndMonth: 5,
+    maxMonthlyContribution: 44.65,
+  },
+  "phase-2": {
+    phase: "phase-2",
+    rate: 0.01,
+    effectiveStartYear: 2028,
+    effectiveStartMonth: 6,
+    effectiveEndYear: 2031,
+    effectiveEndMonth: 5,
+    maxMonthlyContribution: 59.5,
+  },
+  "phase-3": {
+    phase: "phase-3",
+    rate: 0.0125,
+    effectiveStartYear: 2031,
+    effectiveStartMonth: 6,
+    effectiveEndYear: null,
+    effectiveEndMonth: null,
+    maxMonthlyContribution: 74.4,
+  },
+};
+
 export interface SalaryCalculatorFormValues {
   grossMonthlySalary: number;
   workerCategory: WorkerCategory;
   foreignWorkerEpfOptIn: boolean;
+  foreignWorkerPcbRate?: number;
   lindung24OptIn: boolean;
+  lindung24Phase: Lindung24Phase;
+  allowancesEnabled?: boolean;
+  travelAllowance?: number;
+  childcareAllowance?: number;
+  parkingAllowance?: number;
+  mealAllowance?: number;
+  phoneBillAllowance?: number;
+  taxableAllowance?: number;
   employeeEpfRate?: number;
   employerEpfRate?: number;
 }
@@ -25,6 +84,10 @@ export interface SalaryDeductionLine {
 
 export interface SalaryBreakdownResult {
   grossMonthlySalary: number;
+  totalAllowances: number;
+  taxExemptAllowances: number;
+  taxableAllowances: number;
+  totalMonthlyGross: number;
   employeeDeductions: SalaryDeductionLine[];
   totalEmployeeDeductions: number;
   netMonthlySalary: number;
@@ -34,6 +97,10 @@ export interface SalaryBreakdownResult {
 
 export interface SalaryAnnualProjection {
   grossAnnualSalary: number;
+  totalAnnualAllowances: number;
+  taxExemptAnnualAllowances: number;
+  taxableAnnualAllowances: number;
+  totalAnnualGross: number;
   employeeDeductions: SalaryDeductionLine[];
   totalEmployeeDeductions: number;
   netAnnualSalary: number;
@@ -101,6 +168,14 @@ export const PCB_MONTHLY_EPF_RELIEF_CAP = PCB_ANNUAL_EPF_RELIEF_CAP / 12;
 export const PCB_INDIVIDUAL_REBATE_THRESHOLD = 35000;
 export const PCB_INDIVIDUAL_REBATE = 400;
 export const PCB_FOREIGN_WORKER_FLAT_RATE = 0.3;
+
+// LHDN Public Ruling No. 5/2019 + Budget 2024/2025 allowance tax-exemption caps.
+export const LHDN_TRAVEL_ALLOWANCE_ANNUAL_EXEMPT_CAP = 6000;
+export const LHDN_TRAVEL_ALLOWANCE_MONTHLY_EXEMPT_CAP =
+  LHDN_TRAVEL_ALLOWANCE_ANNUAL_EXEMPT_CAP / 12;
+export const LHDN_CHILDCARE_ALLOWANCE_ANNUAL_EXEMPT_CAP = 3000;
+export const LHDN_CHILDCARE_ALLOWANCE_MONTHLY_EXEMPT_CAP =
+  LHDN_CHILDCARE_ALLOWANCE_ANNUAL_EXEMPT_CAP / 12;
 
 export const MINIMUM_WORKING_AGE = 16;
 export const SOCSO_INVALIDITY_AGE_CUTOFF = 60;
@@ -317,17 +392,80 @@ export const PCB_ANNUAL_SCHEDULE: AnnualTaxBracket[] = [
 interface Lindung24Bracket {
   salaryMin: number;
   salaryMax: number;
-  premium: number;
+  phase1: number;
+  phase2: number;
+  phase3: number;
 }
 
-// Lindung24 (Skim Lindung Pekerja) - Voluntary PERKESO scheme
-// Coverage up to RM6,000 monthly salary (maximum insurable wage)
-export const LINDUNG24_PREMIUM_SCHEDULE: Lindung24Bracket[] = [
-  { salaryMin: 0, salaryMax: 1000, premium: 5 },
-  { salaryMin: 1000.01, salaryMax: 2000, premium: 10 },
-  { salaryMin: 2000.01, salaryMax: 3000, premium: 15 },
-  { salaryMin: 3000.01, salaryMax: 4000, premium: 20 },
-  { salaryMin: 4000.01, salaryMax: 5000, premium: 25 },
-  { salaryMin: 5000.01, salaryMax: 6000, premium: 30 },
-  { salaryMin: 6000.01, salaryMax: Infinity, premium: 30 },
+// PERKESO LINDUNG 24 Jam / Skim Kemalangan Bukan Bencana Kerja (SKBBK).
+// Third Schedule (Jadual Ketiga), Act 4 as amended by Act A1788 & Pekeliling
+// Majikan Bil. 2 Tahun 2026 (effective 1 June 2026, RM 6,000 wage ceiling).
+// 100% employee-borne: Phase 1 (0.75%, Jun 2026 - May 2028), Phase 2 (1.00%,
+// Jun 2028 - May 2031), Phase 3 (1.25%, from Jun 2031 onwards).
+export const LINDUNG24_CONTRIBUTION_SCHEDULE: Lindung24Bracket[] = [
+  { salaryMin: 0, salaryMax: 30, phase1: 0.2, phase2: 0.2, phase3: 0.3 },
+  { salaryMin: 30.01, salaryMax: 50, phase1: 0.3, phase2: 0.4, phase3: 0.5 },
+  { salaryMin: 50.01, salaryMax: 70, phase1: 0.5, phase2: 0.6, phase3: 0.8 },
+  { salaryMin: 70.01, salaryMax: 100, phase1: 0.65, phase2: 0.85, phase3: 1.1 },
+  { salaryMin: 100.01, salaryMax: 140, phase1: 0.9, phase2: 1.2, phase3: 1.5 },
+  { salaryMin: 140.01, salaryMax: 200, phase1: 1.25, phase2: 1.7, phase3: 2.1 },
+  { salaryMin: 200.01, salaryMax: 300, phase1: 1.85, phase2: 2.5, phase3: 3.1 },
+  { salaryMin: 300.01, salaryMax: 400, phase1: 2.65, phase2: 3.5, phase3: 4.4 },
+  { salaryMin: 400.01, salaryMax: 500, phase1: 3.35, phase2: 4.5, phase3: 5.6 },
+  { salaryMin: 500.01, salaryMax: 600, phase1: 4.15, phase2: 5.5, phase3: 6.9 },
+  { salaryMin: 600.01, salaryMax: 700, phase1: 4.85, phase2: 6.5, phase3: 8.1 },
+  { salaryMin: 700.01, salaryMax: 800, phase1: 5.65, phase2: 7.5, phase3: 9.4 },
+  { salaryMin: 800.01, salaryMax: 900, phase1: 6.35, phase2: 8.5, phase3: 10.6 },
+  { salaryMin: 900.01, salaryMax: 1000, phase1: 7.15, phase2: 9.5, phase3: 11.9 },
+  { salaryMin: 1000.01, salaryMax: 1100, phase1: 7.85, phase2: 10.5, phase3: 13.1 },
+  { salaryMin: 1100.01, salaryMax: 1200, phase1: 8.65, phase2: 11.5, phase3: 14.4 },
+  { salaryMin: 1200.01, salaryMax: 1300, phase1: 9.35, phase2: 12.5, phase3: 15.6 },
+  { salaryMin: 1300.01, salaryMax: 1400, phase1: 10.15, phase2: 13.5, phase3: 16.9 },
+  { salaryMin: 1400.01, salaryMax: 1500, phase1: 10.85, phase2: 14.5, phase3: 18.1 },
+  { salaryMin: 1500.01, salaryMax: 1600, phase1: 11.65, phase2: 15.5, phase3: 19.4 },
+  { salaryMin: 1600.01, salaryMax: 1700, phase1: 12.35, phase2: 16.5, phase3: 20.6 },
+  { salaryMin: 1700.01, salaryMax: 1800, phase1: 13.15, phase2: 17.5, phase3: 21.9 },
+  { salaryMin: 1800.01, salaryMax: 1900, phase1: 13.85, phase2: 18.5, phase3: 23.1 },
+  { salaryMin: 1900.01, salaryMax: 2000, phase1: 14.65, phase2: 19.5, phase3: 24.4 },
+  { salaryMin: 2000.01, salaryMax: 2100, phase1: 15.35, phase2: 20.5, phase3: 25.6 },
+  { salaryMin: 2100.01, salaryMax: 2200, phase1: 16.15, phase2: 21.5, phase3: 26.9 },
+  { salaryMin: 2200.01, salaryMax: 2300, phase1: 16.85, phase2: 22.5, phase3: 28.1 },
+  { salaryMin: 2300.01, salaryMax: 2400, phase1: 17.65, phase2: 23.5, phase3: 29.4 },
+  { salaryMin: 2400.01, salaryMax: 2500, phase1: 18.35, phase2: 24.5, phase3: 30.6 },
+  { salaryMin: 2500.01, salaryMax: 2600, phase1: 19.15, phase2: 25.5, phase3: 31.9 },
+  { salaryMin: 2600.01, salaryMax: 2700, phase1: 19.85, phase2: 26.5, phase3: 33.1 },
+  { salaryMin: 2700.01, salaryMax: 2800, phase1: 20.65, phase2: 27.5, phase3: 34.4 },
+  { salaryMin: 2800.01, salaryMax: 2900, phase1: 21.35, phase2: 28.5, phase3: 35.6 },
+  { salaryMin: 2900.01, salaryMax: 3000, phase1: 22.15, phase2: 29.5, phase3: 36.9 },
+  { salaryMin: 3000.01, salaryMax: 3100, phase1: 22.85, phase2: 30.5, phase3: 38.1 },
+  { salaryMin: 3100.01, salaryMax: 3200, phase1: 23.65, phase2: 31.5, phase3: 39.4 },
+  { salaryMin: 3200.01, salaryMax: 3300, phase1: 24.35, phase2: 32.5, phase3: 40.6 },
+  { salaryMin: 3300.01, salaryMax: 3400, phase1: 25.15, phase2: 33.5, phase3: 41.9 },
+  { salaryMin: 3400.01, salaryMax: 3500, phase1: 25.85, phase2: 34.5, phase3: 43.1 },
+  { salaryMin: 3500.01, salaryMax: 3600, phase1: 26.65, phase2: 35.5, phase3: 44.4 },
+  { salaryMin: 3600.01, salaryMax: 3700, phase1: 27.35, phase2: 36.5, phase3: 45.6 },
+  { salaryMin: 3700.01, salaryMax: 3800, phase1: 28.15, phase2: 37.5, phase3: 46.9 },
+  { salaryMin: 3800.01, salaryMax: 3900, phase1: 28.85, phase2: 38.5, phase3: 48.1 },
+  { salaryMin: 3900.01, salaryMax: 4000, phase1: 29.65, phase2: 39.5, phase3: 49.4 },
+  { salaryMin: 4000.01, salaryMax: 4100, phase1: 30.35, phase2: 40.5, phase3: 50.6 },
+  { salaryMin: 4100.01, salaryMax: 4200, phase1: 31.15, phase2: 41.5, phase3: 51.9 },
+  { salaryMin: 4200.01, salaryMax: 4300, phase1: 31.85, phase2: 42.5, phase3: 53.1 },
+  { salaryMin: 4300.01, salaryMax: 4400, phase1: 32.65, phase2: 43.5, phase3: 54.4 },
+  { salaryMin: 4400.01, salaryMax: 4500, phase1: 33.35, phase2: 44.5, phase3: 55.6 },
+  { salaryMin: 4500.01, salaryMax: 4600, phase1: 34.15, phase2: 45.5, phase3: 56.9 },
+  { salaryMin: 4600.01, salaryMax: 4700, phase1: 34.85, phase2: 46.5, phase3: 58.1 },
+  { salaryMin: 4700.01, salaryMax: 4800, phase1: 35.65, phase2: 47.5, phase3: 59.4 },
+  { salaryMin: 4800.01, salaryMax: 4900, phase1: 36.35, phase2: 48.5, phase3: 60.6 },
+  { salaryMin: 4900.01, salaryMax: 5000, phase1: 37.15, phase2: 49.5, phase3: 61.9 },
+  { salaryMin: 5000.01, salaryMax: 5100, phase1: 37.85, phase2: 50.5, phase3: 63.1 },
+  { salaryMin: 5100.01, salaryMax: 5200, phase1: 38.65, phase2: 51.5, phase3: 64.4 },
+  { salaryMin: 5200.01, salaryMax: 5300, phase1: 39.35, phase2: 52.5, phase3: 65.6 },
+  { salaryMin: 5300.01, salaryMax: 5400, phase1: 40.15, phase2: 53.5, phase3: 66.9 },
+  { salaryMin: 5400.01, salaryMax: 5500, phase1: 40.85, phase2: 54.5, phase3: 68.1 },
+  { salaryMin: 5500.01, salaryMax: 5600, phase1: 41.65, phase2: 55.5, phase3: 69.4 },
+  { salaryMin: 5600.01, salaryMax: 5700, phase1: 42.35, phase2: 56.5, phase3: 70.6 },
+  { salaryMin: 5700.01, salaryMax: 5800, phase1: 43.15, phase2: 57.5, phase3: 71.9 },
+  { salaryMin: 5800.01, salaryMax: 5900, phase1: 43.85, phase2: 58.5, phase3: 73.1 },
+  { salaryMin: 5900.01, salaryMax: 6000, phase1: 44.65, phase2: 59.5, phase3: 74.4 },
+  { salaryMin: 6000.01, salaryMax: Infinity, phase1: 44.65, phase2: 59.5, phase3: 74.4 },
 ];

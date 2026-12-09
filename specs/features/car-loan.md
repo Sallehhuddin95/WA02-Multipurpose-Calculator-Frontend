@@ -14,7 +14,8 @@ The Hire-Purchase (Amendment) Act 2026 (effective 1 June 2026) replaced the flat
 
 This feature includes:
 
-- one car loan scenario with user-defined vehicle price, down payment, tenure, and rate-mode assumptions
+- one car loan scenario with user-defined vehicle price, optional first-year insurance/road tax/OTR add-on fees, down payment, tenure, and rate-mode assumptions
+- explicit live calculation of On-The-Road (OTR) price and total financing/loan principal when starting from vehicle price and down payment
 - two selectable rate modes presented as tabs: variable rate (reducing balance, selected by default) and fixed rate (flat rate with Rule of 78, legacy)
 - one standard repayment view for the full loan term, always shown regardless of rate mode
 - one optional early-settlement view for a selected settlement month, shown only when the user opts in; unchecked by default
@@ -29,7 +30,7 @@ This feature includes:
 - simulated future changes to the variable reference rate during the projection horizon; the rate is treated as fixed for the full horizon in v1
 - enforcement of regulatory interest-rate ceilings beyond informational display
 - refinancing into a new lender or debt-consolidation scenarios
-- tax, insurance, road tax, maintenance, or total-cost-of-ownership modeling beyond the loan itself
+- recurring annual insurance renewals, recurring road tax, fuel, maintenance, or multi-year total-cost-of-ownership modeling beyond the initial purchase and loan itself
 - server-side persistence or account-based scenario management
 
 ## Actors
@@ -49,7 +50,8 @@ This feature includes:
 ## Inputs
 
 - vehicle price
-- down payment amount or percentage
+- optional first-year insurance, road tax, and OTR add-on fees (defaults to 0 when vehicle price is already OTR or add-ons are omitted)
+- down payment amount or percentage (computed against OTR price)
 - financed principal if entered directly
 - loan tenure in years
 - rate mode selection: variable rate or fixed rate
@@ -63,7 +65,10 @@ The initial release supports two rate-mode calculation models so the tool reflec
 
 ### Principal Derivation
 
-- Financed principal derivation from vehicle price and down payment, or from a directly entered financed principal, is identical for both rate modes.
+- When starting from vehicle price, OTR price equals vehicle price plus first-year insurance, road tax, and OTR add-on fees (`otrPrice = vehiclePrice + insuranceAndRoadTaxCost`).
+- Financed principal (total financing / loan) equals `max(otrPrice - downPayment, 0)`.
+- When financed principal is entered directly, vehicle price, OTR add-on fees, and down payment are ignored.
+- Principal derivation is identical for both rate modes.
 
 ### Variable-Rate Model (Reducing Balance)
 
@@ -84,7 +89,8 @@ The initial release supports two rate-mode calculation models so the tool reflec
 
 ### Summary Metrics
 
-- financed principal (both rate modes)
+- OTR price (when starting from vehicle price; displayed in the form breakdown and in the summary when OTR add-on fees are greater than zero)
+- financed principal / total financing (both rate modes)
 - scheduled monthly instalment (both rate modes)
 - total interest over the full term (both rate modes; labeled as total flat interest for the fixed-rate mode)
 - total repayable amount (both rate modes)
@@ -107,10 +113,10 @@ The initial release supports two rate-mode calculation models so the tool reflec
 
 ## Main Flow
 
-1. The user enters vehicle price, down payment or financed principal, and loan tenure.
+1. The user enters vehicle price (plus optional first-year insurance, road tax, and OTR fees) and down payment, or enters financed principal directly, along with loan tenure.
 2. The user selects a rate mode: variable rate (default) or fixed rate.
 3. The user enters the annual interest rate appropriate to the selected rate mode.
-4. The system derives the financed principal if the user started from vehicle price and down payment.
+4. The system derives the OTR price and total financing / loan principal if the user started from vehicle price and down payment.
 5. The system calculates the scheduled monthly instalment, total interest, and total repayable amount using the model for the selected rate mode.
 6. The system displays the full-loan summary for the selected rate mode.
 7. The user may optionally enable early settlement; when enabled, the user enters an early-settlement month.
@@ -119,7 +125,7 @@ The initial release supports two rate-mode calculation models so the tool reflec
 
 ## Alternate Flows
 
-- If the user enters financed principal directly, the system does not require vehicle price and down payment to compute the loan.
+- If the user enters financed principal directly, the system does not require or validate vehicle price, OTR add-on fees, or down payment to compute the loan.
 - If the user switches rate mode, the system recalculates using the newly selected mode's model without mixing results from the previously selected mode.
 - If early settlement is not enabled, no early-settlement input or result is shown.
 - If early settlement is enabled and the settlement month is month 1, the result still reflects that month under the selected rate mode's model.
@@ -130,8 +136,8 @@ The initial release supports two rate-mode calculation models so the tool reflec
 ## Error and Empty States
 
 - If any required input is missing, the system blocks calculation and highlights the missing field.
-- If vehicle price, financed principal, down payment, or tenure is negative, the system rejects the input.
-- If down payment exceeds vehicle price when both are provided, the system rejects the input.
+- If vehicle price, first-year insurance/road tax/OTR fees (in vehicle-price mode), financed principal, down payment, or tenure is negative, the system rejects the input.
+- If down payment exceeds OTR price (vehicle price plus first-year insurance, road tax, and OTR fees) when in vehicle-price mode, the system rejects the input.
 - If the annual interest rate for either rate mode is negative, the system rejects the input.
 - If the tenure is zero or not a whole number of years in v1, the system rejects the input.
 - If early settlement is not enabled, the system does not require or validate an early-settlement month.
@@ -146,7 +152,9 @@ The initial release supports two rate-mode calculation models so the tool reflec
 - Early settlement is optional and unchecked by default; the early-settlement input and result only appear once the user opts in.
 - When early settlement is enabled under variable rate, the settlement amount equals the outstanding loan balance at the selected month.
 - When early settlement is enabled under fixed rate, the settlement amount uses the existing documented Rule of 78 model unchanged.
-- The result always includes, at minimum, financed principal, total interest, total repayable amount, and scheduled monthly instalment for the selected rate mode.
+- When starting from vehicle price, optional first-year insurance, road tax, and OTR fees default to 0, add to vehicle price to form the OTR price, and flow into the derived total financing / loan principal (`max(otrPrice - downPayment, 0)`).
+- The form displays live OTR price and total financing / loan values when starting from vehicle price.
+- The result always includes, at minimum, financed principal (total financing / loan), total interest, total repayable amount, and scheduled monthly instalment for the selected rate mode.
 - When early settlement is enabled, the result includes total paid to date and projected settlement amount, plus earned interest and unearned-interest rebate for fixed rate, or remaining loan balance for variable rate.
 - The page provides a plain-language glossary for every summary metric label shown, following the shared metric-glossary UI pattern, reachable without relying on hover-only interaction.
 - Invalid inputs are rejected before loan or settlement results are shown, regardless of the selected rate mode.

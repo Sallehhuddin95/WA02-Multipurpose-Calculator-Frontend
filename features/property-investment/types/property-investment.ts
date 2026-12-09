@@ -40,6 +40,10 @@ export interface PropertyInvestmentFormValues {
   mrttPaymentTreatment: MrttPaymentTreatment;
   mrttCost: number;
   annualMlttCost: number;
+  oneOffCostsEnabled?: boolean;
+  motStampDuty?: number;
+  renovationAndFurnishingCost?: number;
+  otherOneOffCosts?: number;
   exitValueMode: ExitValueMode;
   annualAppreciationRate: number;
   expectedExitPrice: number;
@@ -60,6 +64,7 @@ export interface PropertyInvestmentYearRow {
 export interface PropertyInvestmentSummary {
   loanPrincipal: number;
   monthlyInstalment: number;
+  oneOffUpfrontCosts: number;
   exitValue: number;
   remainingLoanBalance: number;
   equityAtSale: number;

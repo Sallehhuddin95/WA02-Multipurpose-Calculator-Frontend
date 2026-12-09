@@ -13,6 +13,7 @@ export function createCarLoanFormSchema(t: Translator) {
       vehiclePrice: z.coerce
         .number()
         .min(0, t("carLoan.error.vehiclePrice.negative")),
+      insuranceAndRoadTaxCost: z.coerce.number().default(0),
       downPayment: z.coerce
         .number()
         .min(0, t("carLoan.error.downPayment.negative")),
@@ -45,7 +46,18 @@ export function createCarLoanFormSchema(t: Translator) {
           });
         }
 
-        if (values.downPayment > values.vehiclePrice) {
+        if (values.insuranceAndRoadTaxCost < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("carLoan.error.insuranceAndRoadTaxCost.negative"),
+            path: ["insuranceAndRoadTaxCost"],
+          });
+        }
+
+        const otrPrice =
+          values.vehiclePrice + Math.max(values.insuranceAndRoadTaxCost, 0);
+
+        if (values.downPayment > otrPrice) {
           context.addIssue({
             code: z.ZodIssueCode.custom,
             message: t("carLoan.error.downPayment.exceeds"),

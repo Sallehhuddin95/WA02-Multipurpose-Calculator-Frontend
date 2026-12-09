@@ -20,10 +20,16 @@ import { ProjectionTableSection } from "@/components/calculator/ProjectionTable"
 import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
 import { TrendLineChart } from "@/components/calculator/TrendLineChart";
 import { ComparisonBarChart } from "@/components/calculator/VisualBreakdownBar";
-import { NumericInput } from "@/components/NumericInput";
+import {
+  NumericInput,
+  OptionalNumericInput,
+} from "@/components/NumericInput";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { createPropertyInvestmentFormSchema } from "@/features/property-investment/schemas/property-investment-form";
-import { projectPropertyInvestment } from "@/features/property-investment/services/project-property-investment";
+import {
+  calculateMalaysiaMotStampDuty,
+  projectPropertyInvestment,
+} from "@/features/property-investment/services/project-property-investment";
 import type {
   PropertyInvestmentComparisonResult,
   PropertyInvestmentFormValues,
@@ -64,6 +70,10 @@ const defaultValues: PropertyInvestmentFormValues = {
   mrttPaymentTreatment: "upfront",
   mrttCost: 15000,
   annualMlttCost: 0,
+  oneOffCostsEnabled: false,
+  motStampDuty: undefined,
+  renovationAndFurnishingCost: 0,
+  otherOneOffCosts: 0,
   exitValueMode: "appreciation-rate",
   annualAppreciationRate: 3,
   expectedExitPrice: 550000,
@@ -124,6 +134,10 @@ const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "property.metric.mltt.term",
     definitionKey: "property.metric.mltt.definition",
+  },
+  {
+    termKey: "property.metric.oneOffUpfrontCosts.term",
+    definitionKey: "property.metric.oneOffUpfrontCosts.definition",
   },
 ];
 
@@ -228,6 +242,14 @@ export function PropertyInvestmentCalculator() {
           { label: "20%", value: Math.round(values.purchasePrice * 0.2) },
         ]
       : undefined;
+
+  const autoMotCost = calculateMalaysiaMotStampDuty(values.purchasePrice);
+  const resolvedMotCost =
+    values.motStampDuty !== undefined ? values.motStampDuty : autoMotCost;
+  const oneOffPreviewTotal =
+    Math.max(resolvedMotCost, 0) +
+    Math.max(values.renovationAndFurnishingCost ?? 0, 0) +
+    Math.max(values.otherOneOffCosts ?? 0, 0);
 
   const ranked = comparison ? getRankedStrategies(comparison) : [];
   const leader = ranked[0];
@@ -396,6 +418,146 @@ export function PropertyInvestmentCalculator() {
                 ]}
               />
             </CalculatorField>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm">
+            <label className="flex cursor-pointer items-start gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+              <input
+                type="checkbox"
+                checked={Boolean(values.oneOffCostsEnabled)}
+                onChange={(event) =>
+                  handleValueChange("oneOffCostsEnabled", event.target.checked)
+                }
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <div>
+                <span className="font-semibold text-foreground">
+                  {t("property.oneOff.label")}
+                </span>
+                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                  {t("property.oneOff.helper")}
+                </p>
+              </div>
+            </label>
+
+            {values.oneOffCostsEnabled ? (
+              <div className="mt-3 space-y-3.5 border-t border-border/70 pt-3.5">
+                <CalculatorField
+                  errorMessage={errors.motStampDuty}
+                  helperText={t("property.oneOff.mot.helper")}
+                  inputId="motStampDuty"
+                  label={t("property.oneOff.mot.label")}
+                >
+                  <OptionalNumericInput
+                    id="motStampDuty"
+                    name="motStampDuty"
+                    prefix={t("common.unit.rm")}
+                    formatThousands
+                    min="0"
+                    step="500"
+                    hasError={Boolean(errors.motStampDuty)}
+                    value={values.motStampDuty}
+                    onValueChange={(next) =>
+                      handleValueChange("motStampDuty", next)
+                    }
+                    placeholder={t("property.oneOff.mot.autoPlaceholder").replace(
+                      "{amount}",
+                      formatCurrency(autoMotCost),
+                    )}
+                  />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleValueChange("motStampDuty", undefined)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                        values.motStampDuty === undefined
+                          ? "border-primary/40 bg-accent text-accent-foreground"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-accent/60 hover:text-foreground"
+                      }`}
+                    >
+                      {t("property.oneOff.mot.autoPreset").replace(
+                        "{amount}",
+                        formatCurrency(autoMotCost),
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleValueChange("motStampDuty", 0)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                        values.motStampDuty === 0
+                          ? "border-primary/40 bg-accent text-accent-foreground"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-accent/60 hover:text-foreground"
+                      }`}
+                    >
+                      {t("property.oneOff.mot.freePreset")}
+                    </button>
+                  </div>
+                </CalculatorField>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <CalculatorField
+                    errorMessage={errors.renovationAndFurnishingCost}
+                    helperText={t("property.oneOff.renovation.helper")}
+                    inputId="renovationAndFurnishingCost"
+                    label={t("property.oneOff.renovation.label")}
+                  >
+                    <NumericInput
+                      id="renovationAndFurnishingCost"
+                      name="renovationAndFurnishingCost"
+                      prefix={t("common.unit.rm")}
+                      formatThousands
+                      min="0"
+                      step="1000"
+                      hasError={Boolean(errors.renovationAndFurnishingCost)}
+                      value={values.renovationAndFurnishingCost ?? 0}
+                      onValueChange={(next) =>
+                        handleValueChange("renovationAndFurnishingCost", next)
+                      }
+                    />
+                  </CalculatorField>
+
+                  <CalculatorField
+                    errorMessage={errors.otherOneOffCosts}
+                    helperText={t("property.oneOff.other.helper")}
+                    inputId="otherOneOffCosts"
+                    label={t("property.oneOff.other.label")}
+                  >
+                    <NumericInput
+                      id="otherOneOffCosts"
+                      name="otherOneOffCosts"
+                      prefix={t("common.unit.rm")}
+                      formatThousands
+                      min="0"
+                      step="500"
+                      hasError={Boolean(errors.otherOneOffCosts)}
+                      value={values.otherOneOffCosts ?? 0}
+                      onValueChange={(next) =>
+                        handleValueChange("otherOneOffCosts", next)
+                      }
+                    />
+                  </CalculatorField>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border/80 bg-card px-3 py-2.5 text-xs">
+                  <div>
+                    <p className="text-muted-foreground">
+                      {t("property.oneOff.summary.mot")}
+                    </p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {formatCurrency(Math.max(resolvedMotCost, 0))}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">
+                      {t("property.oneOff.summary.total")}
+                    </p>
+                    <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {formatCurrency(oneOffPreviewTotal)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         </FormSection>
 
@@ -955,6 +1117,14 @@ export function PropertyInvestmentCalculator() {
                     comparison.property.cumulativeUserCashOutflow,
                   )}
                 />
+                {comparison.property.oneOffUpfrontCosts > 0 ? (
+                  <MetricCard
+                    label={t("property.metric.oneOffUpfrontCosts.term")}
+                    value={formatCurrency(
+                      comparison.property.oneOffUpfrontCosts,
+                    )}
+                  />
+                ) : null}
                 <MetricCard
                   label={t("property.metric.netReturn.term")}
                   value={formatCurrency(comparison.property.netReturn)}

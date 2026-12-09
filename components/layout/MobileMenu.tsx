@@ -87,10 +87,10 @@ export function MobileMenu() {
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setIsOpen(false)}
-                  className={`flex min-h-11 items-center rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                  className={`flex min-h-11 items-center rounded-2xl px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                     isActive
-                      ? "bg-surface-tint text-accent-foreground font-semibold"
-                      : "text-foreground hover:bg-surface-subtle"
+                      ? "bg-surface-tint font-semibold text-accent-foreground"
+                      : "font-medium text-foreground hover:bg-surface-subtle"
                   }`}
                 >
                   {t(item.labelKey)}
@@ -116,10 +116,10 @@ export function MobileMenu() {
                         href={child.href}
                         aria-current={isActive ? "page" : undefined}
                         onClick={() => setIsOpen(false)}
-                        className={`flex min-h-11 items-center rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                        className={`flex min-h-11 items-center rounded-2xl px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                           isActive
-                            ? "bg-surface-tint text-accent-foreground font-semibold"
-                            : "text-foreground hover:bg-surface-subtle"
+                            ? "bg-surface-tint font-semibold text-accent-foreground"
+                            : "font-medium text-foreground hover:bg-surface-subtle"
                         }`}
                       >
                         {t(child.labelKey)}
@@ -132,8 +132,8 @@ export function MobileMenu() {
           })}
         </nav>
 
-        <div className="mt-3 flex items-center justify-between border-t border-border/70 px-1 pt-3">
-          <HeaderControls />
+        <div className="mt-3 flex items-center justify-between border-t border-border/70 px-2 pt-3">
+          <HeaderControls className="w-full justify-between" />
         </div>
       </div>
     </div>

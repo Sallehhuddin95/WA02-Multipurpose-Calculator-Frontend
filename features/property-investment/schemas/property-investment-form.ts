@@ -71,6 +71,10 @@ export function createPropertyInvestmentFormSchema(t: Translator) {
       annualMlttCost: z.coerce
         .number()
         .min(0, t("property.error.annualMlttCost")),
+      oneOffCostsEnabled: z.boolean().default(false),
+      motStampDuty: z.coerce.number().optional(),
+      renovationAndFurnishingCost: z.coerce.number().default(0),
+      otherOneOffCosts: z.coerce.number().default(0),
       exitValueMode: z.enum(EXIT_VALUE_MODES),
       annualAppreciationRate: z.coerce
         .number()
@@ -125,6 +129,32 @@ export function createPropertyInvestmentFormSchema(t: Translator) {
           message: t("property.error.expectedExitPrice.gt"),
           path: ["expectedExitPrice"],
         });
+      }
+
+      if (values.oneOffCostsEnabled) {
+        if (values.motStampDuty !== undefined && values.motStampDuty < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("property.error.motStampDuty"),
+            path: ["motStampDuty"],
+          });
+        }
+
+        if (values.renovationAndFurnishingCost < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("property.error.renovationAndFurnishingCost"),
+            path: ["renovationAndFurnishingCost"],
+          });
+        }
+
+        if (values.otherOneOffCosts < 0) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("property.error.otherOneOffCosts"),
+            path: ["otherOneOffCosts"],
+          });
+        }
       }
     });
 }

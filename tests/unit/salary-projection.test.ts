@@ -16,6 +16,7 @@ function makeBaseValues(
     workerCategory: "malaysian",
     foreignWorkerEpfOptIn: false,
     lindung24OptIn: false,
+    lindung24Phase: "phase-1",
     ...overrides,
   };
 }
@@ -228,5 +229,55 @@ describe("projectSalary", () => {
       expect(row.netMonthlySalary).toBeCloseTo(expected.netMonthlySalary, 2);
       expect(row.totalEmployerCost).toBeCloseTo(expected.totalEmployerCost, 2);
     });
+  });
+
+  it("carries the selected Lindung24 phase through the multi-year projection", () => {
+    const baseValues = makeBaseValues({
+      grossMonthlySalary: 5500,
+      lindung24OptIn: true,
+      lindung24Phase: "phase-2",
+    });
+
+    const result = projectSalary(
+      baseValues,
+      makeProjection({
+        projectionYears: 3,
+        incrementMode: "fixed-amount",
+        fixedAnnualIncrement: 500,
+      }),
+    );
+
+    result.yearlyProjection.forEach((row) => {
+      const expected = calculateSalaryBreakdown({
+        ...baseValues,
+        grossMonthlySalary: row.grossMonthlySalary,
+      });
+
+      expect(row.netMonthlySalary).toBeCloseTo(expected.netMonthlySalary, 2);
+      expect(row.totalEmployerCost).toBeCloseTo(expected.totalEmployerCost, 2);
+    });
+  });
+
+  it("keeps fixed monthly allowances alongside growing basic salary in projections", () => {
+    const baseValues = makeBaseValues({
+      grossMonthlySalary: 5000,
+      allowancesEnabled: true,
+      travelAllowance: 500,
+      mealAllowance: 200,
+    });
+
+    const result = projectSalary(
+      baseValues,
+      makeProjection({
+        projectionYears: 3,
+        incrementMode: "fixed-amount",
+        fixedAnnualIncrement: 500,
+      }),
+    );
+
+    // Basic salary grows 5000 -> 5500 -> 6000; total monthly gross adds RM 700 allowances.
+    expect(result.yearlyProjection[0].grossMonthlySalary).toBe(5700);
+    expect(result.yearlyProjection[1].grossMonthlySalary).toBe(6200);
+    expect(result.yearlyProjection[2].grossMonthlySalary).toBe(6700);
   });
 });

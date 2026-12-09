@@ -23,10 +23,10 @@ interface NavDropdownProps {
 }
 
 const toggleBaseClass =
-  "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const itemBaseClass =
-  "block rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "block rounded-xl px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 export function NavDropdown({
   labelKey,
@@ -115,10 +115,10 @@ export function NavDropdown({
         onClick={onToggle}
         className={`${toggleBaseClass} ${
           hasActiveChild
-            ? "border-primary bg-surface-tint text-accent-foreground font-semibold"
+            ? "border-primary bg-surface-tint font-semibold text-accent-foreground"
             : isOpen
-              ? "border-border bg-card text-foreground"
-              : "border-transparent text-muted-foreground hover:bg-card hover:text-foreground"
+              ? "border-border bg-card font-medium text-foreground"
+              : "border-transparent font-medium text-muted-foreground hover:bg-card hover:text-foreground"
         }`}
       >
         {t(labelKey)}
@@ -149,8 +149,8 @@ export function NavDropdown({
                 onClick={onClose}
                 className={`${itemBaseClass} ${
                   isActive
-                    ? "bg-surface-tint text-accent-foreground font-semibold"
-                    : "text-foreground hover:bg-surface-subtle hover:text-accent-foreground"
+                    ? "bg-surface-tint font-semibold text-accent-foreground"
+                    : "font-medium text-foreground hover:bg-surface-subtle hover:text-accent-foreground"
                 }`}
               >
                 {t(item.labelKey)}

@@ -52,7 +52,7 @@ export function projectSalary(
 
     yearlyProjection.push({
       year,
-      grossMonthlySalary: roundToCents(breakdown.grossMonthlySalary),
+      grossMonthlySalary: roundToCents(breakdown.totalMonthlyGross),
       netMonthlySalary: roundToCents(breakdown.netMonthlySalary),
       totalEmployeeDeductions: roundToCents(breakdown.totalEmployeeDeductions),
       totalEmployerCost: roundToCents(breakdown.totalEmployerCost),
