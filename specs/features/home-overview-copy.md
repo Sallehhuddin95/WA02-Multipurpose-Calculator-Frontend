@@ -12,9 +12,9 @@ Define the user-facing copy requirements for the overview page and app shell so 
 
 - app shell header branding (site name "Multipurpose Calculators") rendered in `components/layout/Header.tsx`
 - home page hero tagline ("Practical calculators to help you make clearer money decisions.") rendered on the home page
-- live calculator summary cards on the home page
-- "All Shipped" completion heading on the home page
-- "About this app" card with disclaimer, privacy, and assumptions notes on the home page
+- live calculator summary cards grouped by category (Property, Financing, Investing, Income) on the home hub, with saved-input resume cues
+- "Ready When You Are" badge above the hero heading and calculator categories
+- "About this app" section with disclaimer, privacy, and assumptions notes on the home page
 - copy terminology for assumptions and status labels
 
 ## Out of Scope

@@ -1,16 +1,19 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import { FormHeaderBar } from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { VisualBreakdownBar } from "@/components/calculator/VisualBreakdownBar";
 import { NumericInput } from "@/components/NumericInput";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { createCarLoanFormSchema } from "@/features/car-loan/schemas/car-loan-form";
@@ -20,7 +23,7 @@ import type {
   CarLoanProjectionResult,
 } from "@/features/car-loan/types/car-loan";
 import { usePersistedState } from "@/hooks/use-persisted-state";
-import { createTranslator, type MessageKey } from "@/lib/i18n/messages";
+import { createTranslator } from "@/lib/i18n/messages";
 import { useTranslations } from "@/lib/i18n/use-i18n";
 import { formatCurrency } from "@/utils/format-currency";
 import { formatPercentage } from "@/utils/format-percentage";
@@ -49,10 +52,7 @@ function validateCarLoanForm(value: unknown): CarLoanFormValues | null {
   return parsed.success ? parsed.data : null;
 }
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "carLoan.metric.financedPrincipal.term",
     definitionKey: "carLoan.metric.financedPrincipal.definition",
@@ -89,27 +89,11 @@ const metricDefinitionKeys: ReadonlyArray<{
 
 export function CarLoanCalculator() {
   const t = useTranslations();
-  const [values, setValues, { reset, isHydrated, restored }] =
-    usePersistedState(STORAGE_KEY, defaultValues, validateCarLoanForm);
-  const [errors, setErrors] = useState<FieldErrorMap>({});
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [projection, setProjection] =
-    useState<CarLoanProjectionResult | null>(null);
-
-  const recomputedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isHydrated || recomputedRef.current) {
-      return;
-    }
-
-    recomputedRef.current = true;
-
-    if (restored) {
-      setProjection(projectCarLoan(values));
-    }
-  }, [isHydrated, restored, values]);
+  const [values, setValues, { reset }] = usePersistedState(
+    STORAGE_KEY,
+    defaultValues,
+    validateCarLoanForm,
+  );
 
   function handleValueChange<K extends keyof CarLoanFormValues>(
     key: K,
@@ -121,45 +105,78 @@ export function CarLoanCalculator() {
     }));
   }
 
-  function handleReset() {
-    reset();
-    setErrors({});
-    setProjection(null);
+  const parsed = createCarLoanFormSchema(t).safeParse(values);
+  const errors: FieldErrorMap = {};
+  if (!parsed.success) {
+    parsed.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as keyof CarLoanFormValues | undefined;
+      if (fieldName && !errors[fieldName]) {
+        errors[fieldName] = issue.message;
+      }
+    });
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const projection: CarLoanProjectionResult | null = parsed.success
+    ? projectCarLoan(parsed.data)
+    : null;
 
-    const parsedValues = createCarLoanFormSchema(t).safeParse(values);
+  const isCustomised =
+    values.inputMode !== defaultValues.inputMode ||
+    values.vehiclePrice !== defaultValues.vehiclePrice ||
+    values.downPayment !== defaultValues.downPayment ||
+    values.financedPrincipal !== defaultValues.financedPrincipal ||
+    values.rateMode !== defaultValues.rateMode ||
+    values.fixedAnnualInterestRate !== defaultValues.fixedAnnualInterestRate ||
+    values.variableAnnualInterestRate !==
+      defaultValues.variableAnnualInterestRate ||
+    values.tenureYears !== defaultValues.tenureYears ||
+    values.earlySettlementEnabled !== defaultValues.earlySettlementEnabled ||
+    values.earlySettlementMonth !== defaultValues.earlySettlementMonth;
 
-    if (!parsedValues.success) {
-      const nextErrors: FieldErrorMap = {};
+  const computedFinanced = Math.max(values.vehiclePrice - values.downPayment, 0);
+  const ltvHint =
+    values.inputMode === "vehicle-price" && values.vehiclePrice > 0
+      ? t("carLoan.hint.financed")
+          .replace("{amount}", formatCurrency(computedFinanced))
+          .replace(
+            "{ltv}",
+            formatPercentage((computedFinanced / values.vehiclePrice) * 100),
+          )
+      : undefined;
 
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as keyof CarLoanFormValues | undefined;
+  const totalMonths = Math.max(Math.round(values.tenureYears * 12), 1);
+  const settlementYear = Math.floor(values.earlySettlementMonth / 12);
+  const settlementRemMonths = values.earlySettlementMonth % 12;
+  const settlementHint = t("carLoan.hint.settlementTime")
+    .replace("{year}", String(settlementYear))
+    .replace("{month}", String(settlementRemMonths))
+    .replace("{total}", String(totalMonths));
 
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
+  const downPaymentPresets =
+    values.vehiclePrice > 0
+      ? [
+          { label: "10%", value: Math.round(values.vehiclePrice * 0.1) },
+          { label: "20%", value: Math.round(values.vehiclePrice * 0.2) },
+          { label: "30%", value: Math.round(values.vehiclePrice * 0.3) },
+        ]
+      : undefined;
 
-      setErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setProjection(null);
-      return;
-    }
-
-    setErrors({});
-    setProjection(projectCarLoan(parsedValues.data));
-  }
+  const settlementPresets = [12, 24, 36, 48]
+    .filter((month) => month < totalMonths)
+    .map((month) => ({
+      label: `${month} ${t("common.unit.months")}`,
+      value: month,
+    }));
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+    <div className="grid gap-7 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:items-start">
       <form
         noValidate
-        onSubmit={handleSubmit}
-        className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+        onSubmit={(event) => event.preventDefault()}
+        className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
       >
+        <FormHeaderBar isCustomised={isCustomised} onReset={reset} />
+
         <SegmentedControl
           label={t("carLoan.field.inputMethod")}
           onValueChange={(next) =>
@@ -175,23 +192,28 @@ export function CarLoanCalculator() {
           value={values.inputMode}
         />
 
-        <SegmentedControl
-          label={t("carLoan.field.rateType")}
-          onValueChange={(next) =>
-            handleValueChange("rateMode", next as typeof values.rateMode)
-          }
-          options={[
-            { label: t("carLoan.mode.variableRate"), value: "variable-rate" },
-            { label: t("carLoan.mode.fixedRate"), value: "fixed-rate" },
-          ]}
-          value={values.rateMode}
-        />
-        <p className="text-muted-foreground -mt-3 text-sm leading-6">
-          {t("carLoan.rateHelp")}
-        </p>
+        <div>
+          <SegmentedControl
+            label={t("carLoan.field.rateType")}
+            onValueChange={(next) =>
+              handleValueChange("rateMode", next as typeof values.rateMode)
+            }
+            options={[
+              {
+                label: t("carLoan.mode.variableRate"),
+                value: "variable-rate",
+              },
+              { label: t("carLoan.mode.fixedRate"), value: "fixed-rate" },
+            ]}
+            value={values.rateMode}
+          />
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            {t("carLoan.rateHelp")}
+          </p>
+        </div>
 
         {values.inputMode === "vehicle-price" ? (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={errors.vehiclePrice}
               helperText={t("carLoan.field.vehiclePrice.helper")}
@@ -201,15 +223,25 @@ export function CarLoanCalculator() {
               <NumericInput
                 id="vehiclePrice"
                 name="vehiclePrice"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="1000"
+                hasError={Boolean(errors.vehiclePrice)}
                 value={values.vehiclePrice}
-                onValueChange={(next) => handleValueChange("vehiclePrice", next)}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                onValueChange={(next) =>
+                  handleValueChange("vehiclePrice", next)
+                }
+                presets={[
+                  { label: "RM 60k", value: 60000 },
+                  { label: "RM 90k", value: 90000 },
+                  { label: "RM 150k", value: 150000 },
+                ]}
               />
             </CalculatorField>
 
             <CalculatorField
+              derivedHint={ltvHint}
               errorMessage={errors.downPayment}
               helperText={t("carLoan.field.downPayment.helper")}
               inputId="downPayment"
@@ -218,11 +250,14 @@ export function CarLoanCalculator() {
               <NumericInput
                 id="downPayment"
                 name="downPayment"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="1000"
+                hasError={Boolean(errors.downPayment)}
                 value={values.downPayment}
                 onValueChange={(next) => handleValueChange("downPayment", next)}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={downPaymentPresets}
               />
             </CalculatorField>
           </div>
@@ -236,18 +271,25 @@ export function CarLoanCalculator() {
             <NumericInput
               id="financedPrincipal"
               name="financedPrincipal"
+              prefix={t("common.unit.rm")}
+              formatThousands
               min="0"
               step="1000"
+              hasError={Boolean(errors.financedPrincipal)}
               value={values.financedPrincipal}
               onValueChange={(next) =>
                 handleValueChange("financedPrincipal", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: "RM 50k", value: 50000 },
+                { label: "RM 80k", value: 80000 },
+                { label: "RM 120k", value: 120000 },
+              ]}
             />
           </CalculatorField>
         )}
 
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {values.rateMode === "variable-rate" ? (
             <CalculatorField
               errorMessage={errors.variableAnnualInterestRate}
@@ -258,13 +300,19 @@ export function CarLoanCalculator() {
               <NumericInput
                 id="variableAnnualInterestRate"
                 name="variableAnnualInterestRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.variableAnnualInterestRate)}
                 value={values.variableAnnualInterestRate}
                 onValueChange={(next) =>
                   handleValueChange("variableAnnualInterestRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "3.0%", value: 3 },
+                  { label: "3.5%", value: 3.5 },
+                  { label: "4.0%", value: 4 },
+                ]}
               />
             </CalculatorField>
           ) : (
@@ -277,13 +325,19 @@ export function CarLoanCalculator() {
               <NumericInput
                 id="fixedAnnualInterestRate"
                 name="fixedAnnualInterestRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.fixedAnnualInterestRate)}
                 value={values.fixedAnnualInterestRate}
                 onValueChange={(next) =>
                   handleValueChange("fixedAnnualInterestRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "2.5%", value: 2.5 },
+                  { label: "3.0%", value: 3 },
+                  { label: "3.5%", value: 3.5 },
+                ]}
               />
             </CalculatorField>
           )}
@@ -297,271 +351,233 @@ export function CarLoanCalculator() {
             <NumericInput
               id="tenureYears"
               name="tenureYears"
+              suffix={t("common.unit.years")}
               min="1"
               step="1"
+              hasError={Boolean(errors.tenureYears)}
               value={values.tenureYears}
               onValueChange={(next) => handleValueChange("tenureYears", next)}
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: `5 ${t("common.unit.years")}`, value: 5 },
+                { label: `7 ${t("common.unit.years")}`, value: 7 },
+                { label: `9 ${t("common.unit.years")}`, value: 9 },
+              ]}
             />
           </CalculatorField>
         </div>
 
-        <label className="flex items-center gap-3 rounded-2xl border border-border bg-card/60 px-4 py-3">
-          <input
-            type="checkbox"
-            checked={values.earlySettlementEnabled}
-            onChange={(event) =>
-              handleValueChange("earlySettlementEnabled", event.target.checked)
-            }
-            className="text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background h-4 w-4 rounded border-border"
-          />
-          <span className="text-(--foreground) text-sm font-semibold">
-            {t("carLoan.earlySettlementCheckbox")}
-          </span>
-        </label>
-
-        {values.earlySettlementEnabled ? (
-          <CalculatorField
-            errorMessage={errors.earlySettlementMonth}
-            helperText={t("carLoan.field.earlySettlementMonth.helper")}
-            inputId="earlySettlementMonth"
-            label={t("carLoan.field.earlySettlementMonth.label")}
-          >
-            <NumericInput
-              id="earlySettlementMonth"
-              name="earlySettlementMonth"
-              min="1"
-              step="1"
-              value={values.earlySettlementMonth}
-              onValueChange={(next) =>
-                handleValueChange("earlySettlementMonth", next)
+        <div className="rounded-2xl border border-border bg-surface-subtle/60 p-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={values.earlySettlementEnabled}
+              onChange={(event) =>
+                handleValueChange(
+                  "earlySettlementEnabled",
+                  event.target.checked,
+                )
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              className="mt-0.5 size-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             />
-          </CalculatorField>
-        ) : null}
+            <div>
+              <span className="text-sm font-semibold text-foreground">
+                {t("carLoan.earlySettlementCheckbox")}
+              </span>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                {t("carLoan.earlySettlementHelper")}
+              </p>
+            </div>
+          </label>
 
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-          >
-            {t("carLoan.button.calculate")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("common.reset")}
-          </Button>
+          {values.earlySettlementEnabled ? (
+            <div className="mt-4 border-t border-border/70 pt-4">
+              <CalculatorField
+                derivedHint={settlementHint}
+                errorMessage={errors.earlySettlementMonth}
+                helperText={t("carLoan.field.earlySettlementMonth.helper")}
+                inputId="earlySettlementMonth"
+                label={t("carLoan.field.earlySettlementMonth.label")}
+              >
+                <NumericInput
+                  id="earlySettlementMonth"
+                  name="earlySettlementMonth"
+                  suffix={t("common.unit.months")}
+                  min="1"
+                  step="1"
+                  hasError={Boolean(errors.earlySettlementMonth)}
+                  value={values.earlySettlementMonth}
+                  onValueChange={(next) =>
+                    handleValueChange("earlySettlementMonth", next)
+                  }
+                  presets={settlementPresets}
+                />
+              </CalculatorField>
+            </div>
+          ) : null}
         </div>
       </form>
 
       <div className="grid min-w-0 gap-5">
         {projection ? (
           <>
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("carLoan.summary.heading")}
-          </p>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <MetricCard
-              label={t("carLoan.metric.financedPrincipal.term")}
-              value={formatCurrency(projection.loanSummary.financedPrincipal)}
-            />
-            <MetricCard
-              label={t("carLoan.metric.totalInterest.term")}
-              value={formatCurrency(projection.loanSummary.totalInterest)}
-            />
-            <MetricCard
-              label={t("carLoan.metric.totalRepayable.term")}
-              value={formatCurrency(
-                projection.loanSummary.totalRepayableAmount,
-              )}
-            />
-            <MetricCard
+            <HeroMetricCard
+              eyebrow={t("carLoan.summary.heading")}
               label={t("carLoan.metric.monthlyInstalment.term")}
               value={formatCurrency(projection.loanSummary.monthlyInstalment)}
-            />
-          </div>
-          <p className="text-muted-foreground mt-5 text-sm leading-6">
-            {values.rateMode === "variable-rate"
-              ? t("carLoan.summary.basis.variable")
-                  .replace(
-                    "{rate}",
-                    formatPercentage(values.variableAnnualInterestRate),
-                  )
-                  .replace(
-                    "{months}",
-                    String(projection.loanSummary.totalMonths),
-                  )
-              : t("carLoan.summary.basis.fixed")
-                  .replace(
-                    "{rate}",
-                    formatPercentage(values.fixedAnnualInterestRate),
-                  )
-                  .replace(
-                    "{months}",
-                    String(projection.loanSummary.totalMonths),
-                  )}
-          </p>
-        </section>
-
-        {projection.settlement ? (
-          <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-                  {t("carLoan.settlement.heading")}
-                </p>
-                <h2 className="mt-2 text-2xl font-semibold">
-                  {t("carLoan.settlement.monthHeading").replace(
-                    "{month}",
-                    String(projection.settlement.summary.settlementMonth),
-                  )}
-                </h2>
-              </div>
-              <div className="bg-accent text-accent-foreground rounded-2xl px-4 py-3 text-sm">
-                {projection.settlement.rateMode === "variable-rate"
+              badge={
+                values.rateMode === "variable-rate"
                   ? t("carLoan.settlement.variableBadge")
-                  : t("carLoan.settlement.fixedBadge")}
-              </div>
-            </div>
+                  : t("carLoan.settlement.fixedBadge")
+              }
+              subtitle={
+                values.rateMode === "variable-rate"
+                  ? t("carLoan.summary.basis.variable")
+                      .replace(
+                        "{rate}",
+                        formatPercentage(values.variableAnnualInterestRate),
+                      )
+                      .replace(
+                        "{months}",
+                        String(projection.loanSummary.totalMonths),
+                      )
+                  : t("carLoan.summary.basis.fixed")
+                      .replace(
+                        "{rate}",
+                        formatPercentage(values.fixedAnnualInterestRate),
+                      )
+                      .replace(
+                        "{months}",
+                        String(projection.loanSummary.totalMonths),
+                      )
+              }
+            />
 
-            {projection.settlement.rateMode === "variable-rate" ? (
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <section className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <div className="grid gap-3.5 sm:grid-cols-3">
                 <MetricCard
-                  label={t("carLoan.metric.paidToDate.term")}
+                  label={t("carLoan.metric.financedPrincipal.term")}
                   value={formatCurrency(
-                    projection.settlement.summary.totalPaidToDate,
+                    projection.loanSummary.financedPrincipal,
                   )}
                 />
                 <MetricCard
-                  label={t("carLoan.metric.settlementAmount.term")}
-                  value={formatCurrency(
-                    projection.settlement.summary.projectedSettlementAmount,
-                  )}
-                />
-              </div>
-            ) : (
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <MetricCard
-                  label={t("carLoan.metric.paidToDate.term")}
-                  value={formatCurrency(
-                    projection.settlement.summary.totalPaidToDate,
-                  )}
+                  label={t("carLoan.metric.totalInterest.term")}
+                  value={formatCurrency(projection.loanSummary.totalInterest)}
                 />
                 <MetricCard
-                  label={t("carLoan.metric.earnedInterest.term")}
+                  label={t("carLoan.metric.totalRepayable.term")}
                   value={formatCurrency(
-                    projection.settlement.summary.earnedInterest,
+                    projection.loanSummary.totalRepayableAmount,
                   )}
-                />
-                <MetricCard
-                  label={t("carLoan.metric.interestRebate.term")}
-                  value={formatCurrency(
-                    projection.settlement.summary.unearnedInterestRebate,
-                  )}
-                />
-                <MetricCard
-                  label={t("carLoan.metric.settlementAmount.term")}
-                  value={formatCurrency(
-                    projection.settlement.summary.projectedSettlementAmount,
-                  )}
+                  tone="accent"
                 />
               </div>
-            )}
 
-            <p className="text-muted-foreground mt-5 text-sm leading-6">
-              {projection.settlement.rateMode === "variable-rate"
-                ? t("carLoan.settlement.footer.variable")
-                : t("carLoan.settlement.footer.fixed")}
-            </p>
-          </section>
-        ) : null}
+              <VisualBreakdownBar
+                title={t("carLoan.chart.title")}
+                segments={[
+                  {
+                    label: t("carLoan.chart.principal"),
+                    value: projection.loanSummary.financedPrincipal,
+                    formattedValue: formatCurrency(
+                      projection.loanSummary.financedPrincipal,
+                    ),
+                    color: "chart-1",
+                  },
+                  {
+                    label: t("carLoan.chart.interest"),
+                    value: projection.loanSummary.totalInterest,
+                    formattedValue: formatCurrency(
+                      projection.loanSummary.totalInterest,
+                    ),
+                    color: "chart-4",
+                  },
+                ]}
+              />
+            </section>
 
-        <MetricGlossary />
+            {projection.settlement ? (
+              <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                      {t("carLoan.settlement.heading")}
+                    </p>
+                    <h2 className="mt-1 text-xl font-semibold text-foreground">
+                      {t("carLoan.settlement.monthHeading").replace(
+                        "{month}",
+                        String(projection.settlement.summary.settlementMonth),
+                      )}
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-surface-tint px-3 py-1 text-xs font-semibold text-accent-foreground">
+                    {projection.settlement.rateMode === "variable-rate"
+                      ? t("carLoan.settlement.variableBadge")
+                      : t("carLoan.settlement.fixedBadge")}
+                  </span>
+                </div>
+
+                {projection.settlement.rateMode === "variable-rate" ? (
+                  <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
+                    <MetricCard
+                      label={t("carLoan.metric.paidToDate.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.totalPaidToDate,
+                      )}
+                    />
+                    <MetricCard
+                      label={t("carLoan.metric.settlementAmount.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.projectedSettlementAmount,
+                      )}
+                      tone="accent"
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
+                    <MetricCard
+                      label={t("carLoan.metric.paidToDate.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.totalPaidToDate,
+                      )}
+                    />
+                    <MetricCard
+                      label={t("carLoan.metric.earnedInterest.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.earnedInterest,
+                      )}
+                    />
+                    <MetricCard
+                      label={t("carLoan.metric.interestRebate.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.unearnedInterestRebate,
+                      )}
+                      tone="positive"
+                    />
+                    <MetricCard
+                      label={t("carLoan.metric.settlementAmount.term")}
+                      value={formatCurrency(
+                        projection.settlement.summary.projectedSettlementAmount,
+                      )}
+                      tone="accent"
+                    />
+                  </div>
+                )}
+
+                <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                  {projection.settlement.rateMode === "variable-rate"
+                    ? t("carLoan.settlement.footer.variable")
+                    : t("carLoan.settlement.footer.fixed")}
+                </p>
+              </section>
+            ) : null}
+
+            <MetricGlossary entries={metricDefinitionKeys} />
           </>
         ) : (
-          <ResultsEmptyState />
+          <ResultsInvalidState />
         )}
       </div>
     </div>
   );
 }
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="text-primary cursor-pointer text-sm font-medium uppercase tracking-[0.2em]">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-(--foreground) text-sm font-semibold">
-                {t(termKey)}
-              </dt>
-              <dd className="text-muted-foreground mt-1 text-sm leading-6">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="bg-card min-w-0 rounded-3xl border border-border p-4">
-      <p className="text-muted-foreground text-sm leading-5">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
-    </div>
-  );
-}
-

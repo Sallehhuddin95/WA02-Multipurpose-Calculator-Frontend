@@ -11,6 +11,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-tint: var(--surface-tint);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -21,13 +23,29 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-tint-property: var(--tint-property);
+  --color-tint-property-foreground: var(--tint-property-foreground);
+  --color-tint-financing: var(--tint-financing);
+  --color-tint-financing-foreground: var(--tint-financing-foreground);
+  --color-tint-investing: var(--tint-investing);
+  --color-tint-investing-foreground: var(--tint-investing-foreground);
+  --color-tint-income: var(--tint-income);
+  --color-tint-income-foreground: var(--tint-income-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
   --shadow-card: var(--shadow-card);
   --shadow-elevated: var(--shadow-elevated);
   --animate-accordion-down: accordion-down 0.2s ease-out;
@@ -35,68 +53,106 @@
 }
 
 :root {
-  --background: #f5f7fa;
-  --foreground: #161d2e;
+  --background: #f6f8fb;
+  --background-top: #ffffff;
+  --foreground: #152033;
   --card: #ffffff;
-  --card-foreground: #161d2e;
+  --card-foreground: #152033;
   --popover: #ffffff;
-  --popover-foreground: #161d2e;
+  --popover-foreground: #152033;
+  --surface-subtle: #f1f5fa;
+  --surface-tint: #eef4ff;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --secondary: #e7eef8;
-  --secondary-foreground: #1e40af;
-  --muted: #eef1f6;
-  --muted-foreground: #5b6474;
-  --accent: #dbeafe;
+  --secondary: #eaf1fc;
+  --secondary-foreground: #1d4ed8;
+  --muted: #eef2f7;
+  --muted-foreground: #4e5b71;
+  --accent: #e0ecff;
   --accent-foreground: #1e40af;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
+  --destructive-soft: #fef2f2;
+  --destructive-soft-foreground: #b91c1c;
+  --success: #059669;
+  --success-soft: #e6f7f1;
+  --success-foreground: #065f46;
+  --warning: #d97706;
+  --warning-soft: #fef6e6;
+  --warning-foreground: #92400e;
+  --tint-property: #e8f5f0;
+  --tint-property-foreground: #0f6850;
+  --tint-financing: #e8f0fe;
+  --tint-financing-foreground: #1d4ed8;
+  --tint-investing: #f1ecfe;
+  --tint-investing-foreground: #6d28d9;
+  --tint-income: #fef2e4;
+  --tint-income-foreground: #b45309;
+  --border: #e3e9f2;
   --input: #cbd5e1;
   --ring: #2563eb;
-  --radius: 0.75rem;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 40px -24px rgba(15, 23, 42, 0.1);
-  --shadow-elevated: 0 28px 70px rgba(15, 23, 42, 0.08);
-  --glow: color-mix(in oklab, var(--primary) 12%, transparent);
-  --dot-grid: color-mix(in oklab, var(--foreground) 5%, transparent);
-  --background-top: #fbfdff;
+  --radius: 0.875rem;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 12px 32px -16px rgba(15, 23, 42, 0.08);
+  --shadow-elevated: 0 20px 50px -20px rgba(15, 23, 42, 0.1);
+  --glow: color-mix(in oklab, var(--primary) 10%, transparent);
+  --glow-secondary: color-mix(in oklab, var(--success) 7%, transparent);
+  --dot-grid: color-mix(in oklab, var(--foreground) 4%, transparent);
   --chart-1: #2563eb;
-  --chart-2: #60a5fa;
-  --chart-3: #0891b2;
-  --chart-4: #7c3aed;
-  --chart-5: #5b6474;
+  --chart-2: #10b981;
+  --chart-3: #8b5cf6;
+  --chart-4: #f59e0b;
+  --chart-5: #64748b;
 }
 
 .dark {
-  --background: #0f1420;
-  --foreground: #e6e9f0;
-  --card: #161c2b;
-  --card-foreground: #e6e9f0;
-  --popover: #161c2b;
-  --popover-foreground: #e6e9f0;
-  --primary: #3b82f6;
-  --primary-foreground: #ffffff;
-  --secondary: #232b3d;
-  --secondary-foreground: #a5c1f7;
-  --muted: #232b3d;
-  --muted-foreground: #8a93a6;
-  --accent: #1e3a5f;
-  --accent-foreground: #a5c1f7;
-  --destructive: #c96a62;
+  --background: #0d1320;
+  --background-top: #11192a;
+  --foreground: #ecf0f7;
+  --card: #141c2d;
+  --card-foreground: #ecf0f7;
+  --popover: #141c2d;
+  --popover-foreground: #ecf0f7;
+  --surface-subtle: #1a2438;
+  --surface-tint: #172542;
+  --primary: #60a5fa;
+  --primary-foreground: #0b1220;
+  --secondary: #1f2b42;
+  --secondary-foreground: #bfdbfe;
+  --muted: #1b2436;
+  --muted-foreground: #9aa6bd;
+  --accent: #1b2f52;
+  --accent-foreground: #bfdbfe;
+  --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #2a3242;
-  --input: #39415a;
-  --ring: #3b82f6;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 40px -24px rgba(15, 23, 42, 0.1);
-  --shadow-elevated: 0 28px 70px rgba(15, 23, 42, 0.08);
+  --destructive-soft: #2f181c;
+  --destructive-soft-foreground: #fca5a5;
+  --success: #34d399;
+  --success-soft: #112c27;
+  --success-foreground: #86efac;
+  --warning: #fbbf24;
+  --warning-soft: #2e2412;
+  --warning-foreground: #fde68a;
+  --tint-property: #122d27;
+  --tint-property-foreground: #6ee7b7;
+  --tint-financing: #172947;
+  --tint-financing-foreground: #93c5fd;
+  --tint-investing: #241b42;
+  --tint-investing-foreground: #c4b5fd;
+  --tint-income: #2f2213;
+  --tint-income-foreground: #fcd34d;
+  --border: #253147;
+  --input: #33415c;
+  --ring: #60a5fa;
+  --shadow-card: 0 1px 2px rgba(2, 6, 23, 0.35), 0 14px 32px -18px rgba(2, 6, 23, 0.55);
+  --shadow-elevated: 0 24px 60px -20px rgba(2, 6, 23, 0.65);
   --glow: color-mix(in oklab, var(--primary) 12%, transparent);
-  --dot-grid: color-mix(in oklab, var(--foreground) 5%, transparent);
-  --background-top: #121a2b;
-  --chart-1: #3b82f6;
-  --chart-2: #60a5fa;
-  --chart-3: #22d3ee;
-  --chart-4: #a78bfa;
-  --chart-5: #8a93a6;
+  --glow-secondary: color-mix(in oklab, var(--success) 8%, transparent);
+  --dot-grid: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --chart-1: #60a5fa;
+  --chart-2: #34d399;
+  --chart-3: #a78bfa;
+  --chart-4: #fbbf24;
+  --chart-5: #94a3b8;
 }
 
 @keyframes accordion-down {
@@ -115,14 +171,16 @@
 
 html {
   background:
-    radial-gradient(circle at top left, var(--glow), transparent 28%),
-    linear-gradient(180deg, var(--background-top) 0%, var(--background) 100%);
+    radial-gradient(ellipse 60% 40% at 10% 0%, var(--glow), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 90% 5%, var(--glow-secondary), transparent 60%),
+    linear-gradient(180deg, var(--background-top) 0%, var(--background) 38%, var(--background) 100%);
+  background-attachment: fixed;
 }
 
 @utility dot-grid {
   background-image: radial-gradient(var(--dot-grid) 0.8px, transparent 0.8px);
-  background-size: 16px 16px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65), transparent);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.45), transparent);
 }
 
 @utility display-heading {
@@ -136,6 +194,7 @@ body {
   min-height: 100vh;
   color: var(--foreground);
   background: transparent;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {

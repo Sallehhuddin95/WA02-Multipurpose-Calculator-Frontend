@@ -3,9 +3,6 @@ import { describe, expect, it } from "vitest";
 import { projectRentVsBuy } from "@/features/rent-vs-buy/services/project-rent-vs-buy";
 import type { RentVsBuyFormValues } from "@/features/rent-vs-buy/types/rent-vs-buy";
 
-// A zero-financing-rate scenario turns the mortgage into a clean straight-line
-// repayment (principal / months), so every derived value below is computable by
-// hand and asserted independently of the service implementation.
 function makeValues(
   overrides: Partial<RentVsBuyFormValues> = {},
 ): RentVsBuyFormValues {
@@ -29,7 +26,6 @@ function makeValues(
 
 describe("projectRentVsBuy", () => {
   it("computes the default calculator values into a five-year comparison", () => {
-    // Mirrors the calculator's default form values.
     const result = projectRentVsBuy({
       homePrice: 500000,
       downPaymentPercent: 10,
@@ -53,7 +49,7 @@ describe("projectRentVsBuy", () => {
     );
     expect(result.yearlyComparison).toHaveLength(5);
     expect(result.finalBuyerEquity).toBeGreaterThan(0);
-    expect(result.finalRenterPortfolioValue).toBeGreaterThan(0);
+    expect(result.finalRenterPortfolioValue).toBeGreaterThan(50000);
     expect(["buy", "rent", "tied"]).toContain(result.verdict);
     expect(
       result.breakEvenYear === null ||
@@ -73,62 +69,60 @@ describe("projectRentVsBuy", () => {
     expect(result.loanPrincipal).toBeCloseTo(500000, 6);
   });
 
-  it("handles a full down payment with a zero loan and equity equal to the home value", () => {
+  it("handles a full down payment symmetrically (buyer and renter both start with homePrice capital)", () => {
     const result = projectRentVsBuy(
       makeValues({ downPaymentPercent: 100, annualAppreciationRate: 0 }),
     );
 
     expect(result.loanPrincipal).toBeCloseTo(0, 6);
     expect(result.monthlyInstalment).toBeCloseTo(0, 6);
-    // No instalment, so the budget is ownership costs only: 350.
     expect(result.buyMonthlyBudget).toBeCloseTo(350, 6);
-    // Equity is the full (flat) home value every year with no loan balance.
     for (const row of result.yearlyComparison) {
       expect(row.remainingLoanBalance).toBeCloseTo(0, 6);
       expect(row.buyerEquity).toBeCloseTo(500000, 6);
+      expect(row.renterPortfolioValue).toBeCloseTo(500000, 6);
+      expect(row.leader).toBe("tied");
     }
   });
 
   it("composes the buy monthly budget from instalment plus monthly ownership costs", () => {
     const result = projectRentVsBuy(makeValues());
 
-    // Instalment: 450000 principal over 360 months at 0% is 1250 exactly.
     expect(result.monthlyInstalment).toBeCloseTo(1250, 6);
-    // Ownership: 250 monthly + (600 + 240 + 360) / 12 annual.
     expect(result.monthlyEquivalentOwnershipCosts).toBeCloseTo(350, 6);
-    // Budget: instalment + ownership = 1600.
     expect(result.buyMonthlyBudget).toBeCloseTo(1600, 6);
   });
 
   it("computes the renter investment as the positive difference between budget and rent", () => {
     const result = projectRentVsBuy(makeValues());
 
-    // 1600 budget - 1200 rent.
     expect(result.renterMonthlyInvestment).toBeCloseTo(400, 6);
   });
 
-  it("clamps the renter investment to zero when rent exceeds the buy budget", () => {
+  it("clamps monthly renter investment to zero when rent exceeds buy budget while keeping down payment invested", () => {
     const result = projectRentVsBuy(makeValues({ monthlyRent: 2000 }));
 
     expect(result.renterMonthlyInvestment).toBe(0);
-    expect(result.finalRenterPortfolioValue).toBe(0);
+    // Down payment RM 50,000 stays invested (at 0% return here)
+    expect(result.finalRenterPortfolioValue).toBeCloseTo(50000, 6);
     expect(
-      result.yearlyComparison.every((row) => row.renterPortfolioValue === 0),
+      result.yearlyComparison.every(
+        (row) => Math.abs(row.renterPortfolioValue - 50000) < 1e-6,
+      ),
     ).toBe(true);
   });
 
   it("projects buyer equity as home value minus the remaining loan balance", () => {
     const result = projectRentVsBuy(makeValues());
 
-    // Year 5: balance = 450000 - 1250 * 60 = 375000; home value stays 500000.
     const yearFive = result.yearlyComparison[4];
     expect(yearFive.remainingLoanBalance).toBeCloseTo(375000, 6);
     expect(yearFive.buyerEquity).toBeCloseTo(125000, 6);
   });
 
-  it("compounds the renter portfolio monthly at the renter return rate", () => {
-    // 400/month at 12% annual (1% monthly) for one year:
-    // 400 * ((1.01^12 - 1) / 0.01) = 400 * 12.6825 = 5073.00.
+  it("compounds both upfront down payment and monthly contributions at the renter return rate", () => {
+    // Initial capital = RM 50,000 (10% of 500k) + RM 400/mo at 12% annual (1% monthly) for 1 year:
+    // 50000 * 1.01^12 + 400 * ((1.01^12 - 1) / 0.01) = 56341.25 + 5073.00 = 61414.25
     const result = projectRentVsBuy(
       makeValues({
         comparisonHorizonYears: 1,
@@ -137,7 +131,7 @@ describe("projectRentVsBuy", () => {
     );
 
     expect(result.yearlyComparison).toHaveLength(1);
-    expect(result.finalRenterPortfolioValue).toBeCloseTo(5073.0, 2);
+    expect(result.finalRenterPortfolioValue).toBeCloseTo(61414.25, 2);
   });
 
   it("returns one row per year of the comparison horizon", () => {
@@ -152,7 +146,6 @@ describe("projectRentVsBuy", () => {
   it("reports the first year buyer equity reaches the portfolio as break-even", () => {
     const result = projectRentVsBuy(makeValues());
 
-    // Buyer equity outgrows the renter portfolio from year one onward.
     expect(result.yearlyComparison[0].leader).toBe("buy");
     expect(result.breakEvenYear).toBe(1);
   });
@@ -171,7 +164,6 @@ describe("projectRentVsBuy", () => {
       }),
     );
 
-    // Instalment = 360000 / 360 = 1000; the renter invests the full 1000/month.
     expect(result.renterMonthlyInvestment).toBeCloseTo(1000, 6);
     expect(result.breakEvenYear).toBeNull();
     expect(result.verdict).toBe("rent");
@@ -191,8 +183,6 @@ describe("projectRentVsBuy", () => {
       }),
     );
 
-    // 1000/month repays 12000/year; the renter invests 1000/month with 0% return.
-    // Equity and portfolio both equal 12000 * N every year.
     expect(result.yearlyComparison[0].leader).toBe("tied");
     expect(result.verdict).toBe("tied");
   });
@@ -200,9 +190,9 @@ describe("projectRentVsBuy", () => {
   it("sets the verdict to the leading path at the end of the horizon", () => {
     const result = projectRentVsBuy(makeValues());
 
-    // Buyer equity 125000 outgrows the renter portfolio 24000 at year 5.
+    // Year 5: buyer equity = 125,000; renter portfolio = 50,000 down payment + 24,000 monthly = 74,000
     expect(result.finalBuyerEquity).toBeCloseTo(125000, 6);
-    expect(result.finalRenterPortfolioValue).toBeCloseTo(24000, 6);
+    expect(result.finalRenterPortfolioValue).toBeCloseTo(74000, 6);
     expect(result.verdict).toBe("buy");
     expect(result.verdict).toBe(result.yearlyComparison.at(-1)?.leader);
   });

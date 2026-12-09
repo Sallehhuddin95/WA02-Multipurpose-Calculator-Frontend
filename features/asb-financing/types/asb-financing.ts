@@ -12,6 +12,7 @@ export interface AsbStrategyYearlyRow {
   asbBalance: number;
   dividendCredited: number;
   sideInvestmentValue: number;
+  unspentDividendReserve: number;
   cumulativeUserCashOutflow: number;
   remainingLoanBalance: number;
 }
@@ -20,11 +21,14 @@ export interface AsbStrategySummary {
   finalAsbValue: number;
   cumulativeDividends: number;
   finalSideInvestmentValue: number;
+  unspentDividendReserve: number;
   cumulativeSideInvestmentContributions: number;
   cumulativeUserCashOutflow: number;
+  totalCashCommitted: number;
   remainingLoanBalance: number;
   surrenderValue: number;
   netPosition: number;
+  netProfit: number;
   yearlyProjection: AsbStrategyYearlyRow[];
 }
 

@@ -1,156 +1,292 @@
 import Link from "next/link";
+import {
+  ArrowRight,
+  Building2,
+  Car,
+  CheckCircle2,
+  Home,
+  Landmark,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+  Zap,
+} from "lucide-react";
+
+import { SavedCalculatorBadge } from "@/components/home/SavedCalculatorBadge";
 import { Button } from "@/components/ui/button";
 import { getServerTranslations } from "@/lib/i18n/get-server-translations";
-import type { MessageKey, Translator } from "@/lib/i18n/messages";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-interface CalculatorCard {
+type CategoryId = "property" | "financing" | "investing" | "income";
+
+interface CalculatorEntry {
   readonly href: string;
   readonly nameKey: MessageKey;
   readonly summaryKey: MessageKey;
+  readonly storageKeys: readonly string[];
+  readonly Icon: typeof Home;
 }
 
-const liveCalculators: readonly CalculatorCard[] = [
+interface CategoryGroup {
+  readonly id: CategoryId;
+  readonly titleKey: MessageKey;
+  readonly descKey: MessageKey;
+  readonly iconWrapClass: string;
+  readonly pillClass: string;
+  readonly calculators: readonly CalculatorEntry[];
+}
+
+const categoryGroups: readonly CategoryGroup[] = [
   {
-    nameKey: "home.compoundInterest.name",
-    summaryKey: "home.compoundInterest.summary",
-    href: "/compound-interest",
+    id: "property",
+    titleKey: "home.category.property",
+    descKey: "home.category.propertyDesc",
+    iconWrapClass: "bg-tint-property text-tint-property-foreground",
+    pillClass: "bg-tint-property text-tint-property-foreground",
+    calculators: [
+      {
+        href: "/rent-vs-buy",
+        nameKey: "home.rentVsBuy.name",
+        summaryKey: "home.rentVsBuy.summary",
+        storageKeys: ["rent-vs-buy:form:v1"],
+        Icon: Home,
+      },
+      {
+        href: "/property-investment",
+        nameKey: "home.propertyInvestment.name",
+        summaryKey: "home.propertyInvestment.summary",
+        storageKeys: ["property-investment:form:v1"],
+        Icon: Building2,
+      },
+    ],
   },
   {
-    nameKey: "home.carLoan.name",
-    summaryKey: "home.carLoan.summary",
-    href: "/car-loan",
+    id: "financing",
+    titleKey: "home.category.financing",
+    descKey: "home.category.financingDesc",
+    iconWrapClass: "bg-tint-financing text-tint-financing-foreground",
+    pillClass: "bg-tint-financing text-tint-financing-foreground",
+    calculators: [
+      {
+        href: "/car-loan",
+        nameKey: "home.carLoan.name",
+        summaryKey: "home.carLoan.summary",
+        storageKeys: ["car-loan:form:v1"],
+        Icon: Car,
+      },
+      {
+        href: "/asb-financing",
+        nameKey: "home.asbFinancing.name",
+        summaryKey: "home.asbFinancing.summary",
+        storageKeys: ["asb-financing:form:v1"],
+        Icon: Landmark,
+      },
+    ],
   },
   {
-    nameKey: "home.asbFinancing.name",
-    summaryKey: "home.asbFinancing.summary",
-    href: "/asb-financing",
+    id: "investing",
+    titleKey: "home.category.investing",
+    descKey: "home.category.investingDesc",
+    iconWrapClass: "bg-tint-investing text-tint-investing-foreground",
+    pillClass: "bg-tint-investing text-tint-investing-foreground",
+    calculators: [
+      {
+        href: "/compound-interest",
+        nameKey: "home.compoundInterest.name",
+        summaryKey: "home.compoundInterest.summary",
+        storageKeys: ["compound-interest:form:v1"],
+        Icon: TrendingUp,
+      },
+      {
+        href: "/retirement-fund",
+        nameKey: "home.retirementFund.name",
+        summaryKey: "home.retirementFund.summary",
+        storageKeys: [
+          "retirement-fund:accumulation:form:v1",
+          "retirement-fund:drawdown:form:v1",
+        ],
+        Icon: ShieldCheck,
+      },
+    ],
   },
   {
-    nameKey: "home.propertyInvestment.name",
-    summaryKey: "home.propertyInvestment.summary",
-    href: "/property-investment",
-  },
-  {
-    nameKey: "home.rentVsBuy.name",
-    summaryKey: "home.rentVsBuy.summary",
-    href: "/rent-vs-buy",
-  },
-  {
-    nameKey: "home.retirementFund.name",
-    summaryKey: "home.retirementFund.summary",
-    href: "/retirement-fund",
-  },
-  {
-    nameKey: "home.salaryCalculator.name",
-    summaryKey: "home.salaryCalculator.summary",
-    href: "/salary-calculator",
+    id: "income",
+    titleKey: "home.category.income",
+    descKey: "home.category.incomeDesc",
+    iconWrapClass: "bg-tint-income text-tint-income-foreground",
+    pillClass: "bg-tint-income text-tint-income-foreground",
+    calculators: [
+      {
+        href: "/salary-calculator",
+        nameKey: "home.salaryCalculator.name",
+        summaryKey: "home.salaryCalculator.summary",
+        storageKeys: [
+          "salary-calculator:breakdown:form:v1",
+          "salary-calculator:projection:form:v1",
+        ],
+        Icon: Wallet,
+      },
+    ],
   },
 ];
 
-function CheckmarkIcon() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      aria-hidden="true"
-    >
-      <circle cx="14" cy="14" r="14" fill="var(--accent)" />
-      <path
-        d="M8 14l4 4 8-8"
-        stroke="var(--accent-foreground)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+export default async function HomePage() {
+  const { t } = await getServerTranslations();
 
-function AboutCard({ t }: { t: Translator }) {
-  const notes = [
+  const trustNotes = [
     { title: t("home.about.note1.title"), body: t("home.about.note1.body") },
     { title: t("home.about.note2.title"), body: t("home.about.note2.body") },
     { title: t("home.about.note3.title"), body: t("home.about.note3.body") },
   ];
 
   return (
-    <div>
-      <p className="text-primary mb-5 text-sm font-medium uppercase tracking-[0.22em]">
-        {t("home.about.heading")}
-      </p>
-
-      <ul className="space-y-5">
-        {notes.map((note) => (
-          <li key={note.title}>
-            <p className="font-semibold text-(--foreground)">{note.title}</p>
-            <p className="text-muted-foreground mt-1 text-sm leading-6">{note.body}</p>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-8 border-t border-border pt-6">
-        <Button variant="secondary" disabled>
-          {t("home.about.feedback")}
-        </Button>
-        <p className="text-muted-foreground mt-3 text-sm leading-6">
-          {t("home.about.feedbackNote")}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-export default async function HomePage() {
-  const { t } = await getServerTranslations();
-
-  return (
-    <main className="mx-auto w-[min(1180px,calc(100%_-_2rem))] pb-16 pt-10 md:pb-24 md:pt-14">
-      <section className="mb-10 md:mb-14">
-        <h1 className="display-heading text-(--foreground) text-3xl font-semibold leading-tight md:text-4xl">
-          {t("home.hero")}
-        </h1>
-      </section>
-
-      <section className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className="rounded-4xl border border-border bg-card/80 p-5 shadow-elevated backdrop-blur-lg sm:p-8 md:p-10">
-          <div className="mb-8">
-            <p className="text-primary mb-4 text-sm font-medium uppercase tracking-[0.22em]">
-              {t("home.allShipped")}
-            </p>
-            <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-accent">
-              <CheckmarkIcon />
-            </div>
-            <h2 className="text-2xl font-semibold leading-tight text-(--foreground)">
-              {t("home.allShippedHeading")}
-            </h2>
-            <p className="text-muted-foreground mt-3 text-sm leading-6">
-              {t("home.allShippedParagraph")}
-            </p>
+    <main className="mx-auto w-[min(1180px,calc(100%_-_2rem))] pb-20 pt-8 md:pb-28 md:pt-12">
+      <section className="relative overflow-hidden rounded-[2rem] border border-border bg-card px-6 py-8 shadow-card sm:px-10 sm:py-11">
+        <div className="max-w-3xl">
+          <div className="inline-flex items-center gap-2 rounded-full bg-surface-tint px-3.5 py-1 text-xs font-semibold text-accent-foreground">
+            <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+            <span>{t("home.allShipped")}</span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {liveCalculators.map((calculator) => (
-              <Link
-                key={calculator.nameKey}
-                href={calculator.href}
-                className="group rounded-3xl border border-border bg-card/80 px-5 py-4 transition hover:border-primary hover:bg-card motion-safe:hover:scale-[1.03] motion-reduce:transform-none"
-              >
-                <p className="text-base font-semibold">
-                  {t(calculator.nameKey)}
-                </p>
-                <p className="text-muted-foreground mt-2 text-sm leading-6">
-                  {t(calculator.summaryKey)}
-                </p>
-              </Link>
-            ))}
+          <h1 className="display-heading mt-4 text-3xl font-semibold leading-[1.15] tracking-tight text-foreground sm:text-4xl md:text-[2.75rem]">
+            {t("home.hero")}
+          </h1>
+
+          <p className="mt-3.5 max-w-2xl text-base leading-7 text-muted-foreground">
+            {t("home.allShippedParagraph")}
+          </p>
+
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-xs font-medium text-foreground">
+              <CheckCircle2
+                className="size-3.5 text-primary"
+                aria-hidden="true"
+              />
+              {t("home.badge.calculatorsCount")}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-xs font-medium text-foreground">
+              <Zap className="size-3.5 text-success" aria-hidden="true" />
+              {t("home.badge.live")}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-xs font-medium text-foreground">
+              <Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              {t("home.badge.private")}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-10 space-y-10 md:mt-12 md:space-y-12">
+        {categoryGroups.map((group) => (
+          <section key={group.id} aria-labelledby={`category-${group.id}`}>
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2
+                  id={`category-${group.id}`}
+                  className="display-heading text-xl font-semibold tracking-tight text-foreground"
+                >
+                  {t(group.titleKey)}
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${group.pillClass}`}
+                >
+                  {group.calculators.length}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {t(group.descKey)}
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {group.calculators.map((calculator) => {
+                const CardIcon = calculator.Icon;
+
+                return (
+                  <Link
+                    key={calculator.href}
+                    href={calculator.href}
+                    className="group flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-card transition hover:border-primary/40 hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-safe:hover:-translate-y-0.5 motion-reduce:transform-none"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div
+                          className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${group.iconWrapClass}`}
+                        >
+                          <CardIcon className="size-5" aria-hidden="true" />
+                        </div>
+                        <SavedCalculatorBadge
+                          storageKeys={calculator.storageKeys}
+                        />
+                      </div>
+
+                      <h3 className="mt-4 text-lg font-semibold text-foreground">
+                        {t(calculator.nameKey)}
+                      </h3>
+                      <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                        {t(calculator.summaryKey)}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex items-center gap-1.5 text-xs font-semibold text-primary">
+                      <span>{t("home.card.open")}</span>
+                      <ArrowRight
+                        className="size-3.5 transition-transform motion-safe:group-hover:translate-x-0.5 motion-reduce:transform-none"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section
+        aria-labelledby="about-heading"
+        className="mt-14 rounded-3xl border border-border bg-card p-6 shadow-card sm:p-8"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
+          <h2
+            id="about-heading"
+            className="text-xs font-semibold uppercase tracking-[0.16em] text-primary"
+          >
+            {t("home.about.heading")}
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled
+              className="rounded-full"
+            >
+              {t("home.about.feedback")}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              {t("home.about.feedbackNote")}
+            </p>
           </div>
         </div>
 
-        <aside className="rounded-4xl border border-border bg-card/80 p-5 shadow-elevated backdrop-blur-lg sm:p-8 md:p-10">
-          <AboutCard t={t} />
-        </aside>
+        <ul className="mt-6 grid gap-5 md:grid-cols-3">
+          {trustNotes.map((note) => (
+            <li
+              key={note.title}
+              className="rounded-2xl bg-surface-subtle/70 p-4"
+            >
+              <p className="text-sm font-semibold text-foreground">
+                {note.title}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {note.body}
+              </p>
+            </li>
+          ))}
+        </ul>
       </section>
     </main>
   );

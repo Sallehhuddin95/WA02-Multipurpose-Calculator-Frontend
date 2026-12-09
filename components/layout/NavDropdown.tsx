@@ -23,10 +23,10 @@ interface NavDropdownProps {
 }
 
 const toggleBaseClass =
-  "inline-flex items-center gap-1 rounded-sm border-b-2 px-2 pb-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const itemBaseClass =
-  "block rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "block rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 export function NavDropdown({
   labelKey,
@@ -115,8 +115,10 @@ export function NavDropdown({
         onClick={onToggle}
         className={`${toggleBaseClass} ${
           hasActiveChild
-            ? "text-accent-foreground border-primary"
-            : "text-(--foreground) border-transparent hover:text-accent-foreground"
+            ? "border-primary bg-surface-tint text-accent-foreground font-semibold"
+            : isOpen
+              ? "border-border bg-card text-foreground"
+              : "border-transparent text-muted-foreground hover:bg-card hover:text-foreground"
         }`}
       >
         {t(labelKey)}
@@ -132,7 +134,7 @@ export function NavDropdown({
           role="menu"
           aria-label={t(labelKey)}
           onKeyDown={handleMenuKeyDown}
-          className="absolute left-0 top-full z-50 mt-2 min-w-48 overflow-hidden rounded-2xl border border-border bg-card p-1.5 shadow-elevated"
+          className="absolute left-0 top-full z-50 mt-2 min-w-52 overflow-hidden rounded-2xl border border-border bg-popover p-1.5 shadow-elevated"
         >
           {items.map((item) => {
             const isActive = pathname === item.href;
@@ -147,8 +149,8 @@ export function NavDropdown({
                 onClick={onClose}
                 className={`${itemBaseClass} ${
                   isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-(--foreground) hover:bg-accent hover:text-accent-foreground"
+                    ? "bg-surface-tint text-accent-foreground font-semibold"
+                    : "text-foreground hover:bg-surface-subtle hover:text-accent-foreground"
                 }`}
               >
                 {t(item.labelKey)}

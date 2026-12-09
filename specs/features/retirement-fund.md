@@ -84,8 +84,7 @@ The initial release uses one explicit accumulation model for Section A and one e
 #### Annual Dividend Crediting Model
 
 - The annual investment or dividend return rate is fixed for the entire accumulation horizon.
-- Return is credited once per year on the end-of-year balance before crediting. Monthly contributions accumulate throughout the year, and the year's return is then applied once to the resulting end-of-year balance before crediting. This is the same once-per-year crediting cadence documented in the ASB financing dividend model in this repo: contributions or cash flows occur throughout the year, and the annual return is credited in a single year-end operation.
-- Return is not compounded monthly within each year. This is a deliberate choice consistent with real EPF dividend crediting behavior and with the ASB financing annual-crediting convention already documented in this repo.
+- Return is credited once per year at year-end using prorated monthly balances consistent with EPF dividend behavior: the opening year balance earns a full year's return while end-of-month contributions made during the year earn an average of `5.5 / 12` of the annual rate (`(openingBalance + 5.5 * monthlyContribution) * annualReturnRate`).
 - Once credited, the return becomes part of the balance and is included in subsequent years' calculations.
 
 #### Summary Metrics - Section A

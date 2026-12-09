@@ -7,7 +7,10 @@ import type {
   RentVsBuyYearRow,
 } from "@/features/rent-vs-buy/types/rent-vs-buy";
 
-function getLeader(buyerEquity: number, renterPortfolioValue: number): ComparisonLeader {
+function getLeader(
+  buyerEquity: number,
+  renterPortfolioValue: number,
+): ComparisonLeader {
   if (buyerEquity > renterPortfolioValue) {
     return "buy";
   }
@@ -22,8 +25,8 @@ function getLeader(buyerEquity: number, renterPortfolioValue: number): Compariso
 export function projectRentVsBuy(
   values: RentVsBuyFormValues,
 ): RentVsBuyComparisonResult {
-  const loanPrincipal =
-    values.homePrice * (1 - values.downPaymentPercent / 100);
+  const downPaymentAmount = values.homePrice * (values.downPaymentPercent / 100);
+  const loanPrincipal = values.homePrice - downPaymentAmount;
 
   const amortization = buildAmortizationSchedule({
     principal: loanPrincipal,
@@ -45,8 +48,10 @@ export function projectRentVsBuy(
     0,
   );
 
+  // Renter invests the same upfront down payment capital as the buyer,
+  // plus any positive monthly difference between buy budget and rent.
   const growthPoints = projectMonthlyContributionGrowth({
-    initialCapital: 0,
+    initialCapital: downPaymentAmount,
     monthlyContribution: renterMonthlyInvestment,
     annualReturnRate: values.renterAnnualReturnRate,
     totalMonths: values.comparisonHorizonYears * 12,

@@ -1,16 +1,25 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React, { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import {
+  FormCollapsibleSection,
+  FormHeaderBar,
+  FormSection,
+} from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ProjectionTableSection } from "@/components/calculator/ProjectionTable";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { TrendLineChart } from "@/components/calculator/TrendLineChart";
+import { VisualBreakdownBar } from "@/components/calculator/VisualBreakdownBar";
 import { NumericInput } from "@/components/NumericInput";
 import { createRentVsBuyFormSchema } from "@/features/rent-vs-buy/schemas/rent-vs-buy-form";
 import { projectRentVsBuy } from "@/features/rent-vs-buy/services/project-rent-vs-buy";
@@ -64,10 +73,7 @@ const leaderLabelKeys: Record<ComparisonLeader, MessageKey> = {
   tied: "rentBuy.table.leaderTied",
 };
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "rentBuy.metric.loanPrincipal.term",
     definitionKey: "rentBuy.metric.loanPrincipal.definition",
@@ -100,31 +106,12 @@ const metricDefinitionKeys: ReadonlyArray<{
 
 export function RentVsBuyCalculator() {
   const t = useTranslations();
-  const [values, setValues, { reset, isHydrated, restored }] =
-    usePersistedState(STORAGE_KEY, defaultValues, validateRentVsBuyForm);
-  const [errors, setErrors] = useState<FieldErrorMap>({});
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [comparison, setComparison] =
-    useState<RentVsBuyComparisonResult | null>(null);
-  const [submittedValues, setSubmittedValues] =
-    useState<RentVsBuyFormValues>(defaultValues);
+  const [values, setValues, { reset }] = usePersistedState(
+    STORAGE_KEY,
+    defaultValues,
+    validateRentVsBuyForm,
+  );
   const [isTableOpen, setIsTableOpen] = useState(false);
-
-  const recomputedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isHydrated || recomputedRef.current) {
-      return;
-    }
-
-    recomputedRef.current = true;
-
-    if (restored) {
-      setComparison(projectRentVsBuy(values));
-      setSubmittedValues(values);
-    }
-  }, [isHydrated, restored, values]);
 
   function handleValueChange<K extends keyof RentVsBuyFormValues>(
     key: K,
@@ -136,72 +123,99 @@ export function RentVsBuyCalculator() {
     }));
   }
 
-  function handleReset() {
-    reset();
-    setErrors({});
-    setComparison(null);
-    setSubmittedValues(defaultValues);
+  const parsed = createRentVsBuyFormSchema(t).safeParse(values);
+  const errors: FieldErrorMap = {};
+  if (!parsed.success) {
+    parsed.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as keyof RentVsBuyFormValues | undefined;
+      if (fieldName && !errors[fieldName]) {
+        errors[fieldName] = issue.message;
+      }
+    });
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const comparison: RentVsBuyComparisonResult | null = parsed.success
+    ? projectRentVsBuy(parsed.data)
+    : null;
 
-    const parsedValues = createRentVsBuyFormSchema(t).safeParse(values);
+  const isCustomised =
+    JSON.stringify(values) !== JSON.stringify(defaultValues);
 
-    if (!parsedValues.success) {
-      const nextErrors: FieldErrorMap = {};
+  const downPaymentAmount =
+    (values.homePrice * Math.min(Math.max(values.downPaymentPercent, 0), 100)) /
+    100;
+  const loanAmount = Math.max(values.homePrice - downPaymentAmount, 0);
+  const downPaymentHint =
+    values.homePrice > 0
+      ? t("rentBuy.hint.downPayment")
+          .replace("{down}", formatCurrency(downPaymentAmount))
+          .replace("{loan}", formatCurrency(loanAmount))
+      : undefined;
 
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof RentVsBuyFormValues
-          | undefined;
+  const monthlyOwnershipSubtotal =
+    values.monthlyMaintenance +
+    values.otherMonthlyCosts +
+    (values.annualCukaiTaksiran +
+      values.annualCukaiTanahOrPetak +
+      values.annualIndahWaterCost) /
+      12;
 
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
+  const hasOwnershipErrors = Boolean(
+    errors.monthlyMaintenance ||
+      errors.annualCukaiTaksiran ||
+      errors.annualCukaiTanahOrPetak ||
+      errors.annualIndahWaterCost ||
+      errors.otherMonthlyCosts,
+  );
 
-      setErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setComparison(null);
-      return;
-    }
+  const wealthGap = comparison
+    ? Math.abs(comparison.finalBuyerEquity - comparison.finalRenterPortfolioValue)
+    : 0;
 
-    setErrors({});
-    setComparison(projectRentVsBuy(parsedValues.data));
-    setSubmittedValues(parsedValues.data);
-  }
+  const breakEvenIndex =
+    comparison && comparison.breakEvenYear !== null
+      ? comparison.yearlyComparison.findIndex(
+          (row) => row.year === comparison.breakEvenYear,
+        )
+      : -1;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+    <div className="grid gap-7 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:items-start">
       <form
         noValidate
-        onSubmit={handleSubmit}
-        className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+        onSubmit={(event) => event.preventDefault()}
+        className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
       >
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("rentBuy.field.buyPath")}
-          </legend>
-          <div className="mt-3 grid gap-5">
-            <CalculatorField
-              errorMessage={errors.homePrice}
-              helperText={t("rentBuy.field.homePrice.helper")}
-              inputId="homePrice"
-              label={t("rentBuy.field.homePrice.label")}
-            >
-              <NumericInput
-                id="homePrice"
-                name="homePrice"
-                min="0"
-                step="1000"
-                value={values.homePrice}
-                onValueChange={(next) => handleValueChange("homePrice", next)}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
+        <FormHeaderBar isCustomised={isCustomised} onReset={reset} />
 
+        <FormSection title={t("rentBuy.field.buyPath")}>
+          <CalculatorField
+            errorMessage={errors.homePrice}
+            helperText={t("rentBuy.field.homePrice.helper")}
+            inputId="homePrice"
+            label={t("rentBuy.field.homePrice.label")}
+          >
+            <NumericInput
+              id="homePrice"
+              name="homePrice"
+              prefix={t("common.unit.rm")}
+              formatThousands
+              min="0"
+              step="1000"
+              hasError={Boolean(errors.homePrice)}
+              value={values.homePrice}
+              onValueChange={(next) => handleValueChange("homePrice", next)}
+              presets={[
+                { label: "RM 350k", value: 350000 },
+                { label: "RM 500k", value: 500000 },
+                { label: "RM 750k", value: 750000 },
+              ]}
+            />
+          </CalculatorField>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
+              derivedHint={downPaymentHint}
               errorMessage={errors.downPaymentPercent}
               helperText={t("rentBuy.field.downPaymentPercent.helper")}
               inputId="downPaymentPercent"
@@ -210,14 +224,19 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="downPaymentPercent"
                 name="downPaymentPercent"
+                suffix={t("common.unit.percent")}
                 min="0"
                 max="100"
                 step="1"
+                hasError={Boolean(errors.downPaymentPercent)}
                 value={values.downPaymentPercent}
                 onValueChange={(next) =>
                   handleValueChange("downPaymentPercent", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "10%", value: 10 },
+                  { label: "20%", value: 20 },
+                ]}
               />
             </CalculatorField>
 
@@ -230,16 +249,24 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="annualFinancingRate"
                 name="annualFinancingRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.annualFinancingRate)}
                 value={values.annualFinancingRate}
                 onValueChange={(next) =>
                   handleValueChange("annualFinancingRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "3.8%", value: 3.8 },
+                  { label: "4.0%", value: 4 },
+                  { label: "4.5%", value: 4.5 },
+                ]}
               />
             </CalculatorField>
+          </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={errors.financingTenureYears}
               helperText={t("rentBuy.field.financingTenureYears.helper")}
@@ -249,13 +276,18 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="financingTenureYears"
                 name="financingTenureYears"
+                suffix={t("common.unit.years")}
                 min="1"
                 step="1"
+                hasError={Boolean(errors.financingTenureYears)}
                 value={values.financingTenureYears}
                 onValueChange={(next) =>
                   handleValueChange("financingTenureYears", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: `30 ${t("common.unit.years")}`, value: 30 },
+                  { label: `35 ${t("common.unit.years")}`, value: 35 },
+                ]}
               />
             </CalculatorField>
 
@@ -268,149 +300,52 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="comparisonHorizonYears"
                 name="comparisonHorizonYears"
+                suffix={t("common.unit.years")}
                 min="1"
                 step="1"
+                hasError={Boolean(errors.comparisonHorizonYears)}
                 value={values.comparisonHorizonYears}
                 onValueChange={(next) =>
                   handleValueChange("comparisonHorizonYears", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: `5 ${t("common.unit.years")}`, value: 5 },
+                  { label: `10 ${t("common.unit.years")}`, value: 10 },
+                  { label: `15 ${t("common.unit.years")}`, value: 15 },
+                ]}
               />
             </CalculatorField>
           </div>
-        </fieldset>
+        </FormSection>
 
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("rentBuy.field.ownershipCosts")}
-          </legend>
-          <div className="mt-3 grid gap-5">
-            <CalculatorField
-              errorMessage={errors.monthlyMaintenance}
-              helperText={t("rentBuy.field.monthlyMaintenance.helper")}
-              inputId="monthlyMaintenance"
-              label={t("rentBuy.field.monthlyMaintenance.label")}
-            >
-              <NumericInput
-                id="monthlyMaintenance"
-                name="monthlyMaintenance"
-                min="0"
-                step="50"
-                value={values.monthlyMaintenance}
-                onValueChange={(next) =>
-                  handleValueChange("monthlyMaintenance", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
+        <FormSection
+          title={`${t("rentBuy.field.rentPath")} & ${t("rentBuy.field.assumptions")}`}
+        >
+          <CalculatorField
+            errorMessage={errors.monthlyRent}
+            helperText={t("rentBuy.field.monthlyRent.helper")}
+            inputId="monthlyRent"
+            label={t("rentBuy.field.monthlyRent.label")}
+          >
+            <NumericInput
+              id="monthlyRent"
+              name="monthlyRent"
+              prefix={t("common.unit.rm")}
+              formatThousands
+              min="0"
+              step="50"
+              hasError={Boolean(errors.monthlyRent)}
+              value={values.monthlyRent}
+              onValueChange={(next) => handleValueChange("monthlyRent", next)}
+              presets={[
+                { label: "RM 1,500", value: 1500 },
+                { label: "RM 1,800", value: 1800 },
+                { label: "RM 2,500", value: 2500 },
+              ]}
+            />
+          </CalculatorField>
 
-            <CalculatorField
-              errorMessage={errors.annualCukaiTaksiran}
-              helperText={t("rentBuy.field.annualCukaiTaksiran.helper")}
-              inputId="annualCukaiTaksiran"
-              label={t("rentBuy.field.annualCukaiTaksiran.label")}
-            >
-              <NumericInput
-                id="annualCukaiTaksiran"
-                name="annualCukaiTaksiran"
-                min="0"
-                step="10"
-                value={values.annualCukaiTaksiran}
-                onValueChange={(next) =>
-                  handleValueChange("annualCukaiTaksiran", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualCukaiTanahOrPetak}
-              helperText={t("rentBuy.field.annualCukaiTanahOrPetak.helper")}
-              inputId="annualCukaiTanahOrPetak"
-              label={t("rentBuy.field.annualCukaiTanahOrPetak.label")}
-            >
-              <NumericInput
-                id="annualCukaiTanahOrPetak"
-                name="annualCukaiTanahOrPetak"
-                min="0"
-                step="10"
-                value={values.annualCukaiTanahOrPetak}
-                onValueChange={(next) =>
-                  handleValueChange("annualCukaiTanahOrPetak", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualIndahWaterCost}
-              helperText={t("rentBuy.field.annualIndahWaterCost.helper")}
-              inputId="annualIndahWaterCost"
-              label={t("rentBuy.field.annualIndahWaterCost.label")}
-            >
-              <NumericInput
-                id="annualIndahWaterCost"
-                name="annualIndahWaterCost"
-                min="0"
-                step="10"
-                value={values.annualIndahWaterCost}
-                onValueChange={(next) =>
-                  handleValueChange("annualIndahWaterCost", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.otherMonthlyCosts}
-              helperText={t("rentBuy.field.otherMonthlyCosts.helper")}
-              inputId="otherMonthlyCosts"
-              label={t("rentBuy.field.otherMonthlyCosts.label")}
-            >
-              <NumericInput
-                id="otherMonthlyCosts"
-                name="otherMonthlyCosts"
-                min="0"
-                step="50"
-                value={values.otherMonthlyCosts}
-                onValueChange={(next) =>
-                  handleValueChange("otherMonthlyCosts", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-          </div>
-        </fieldset>
-
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("rentBuy.field.rentPath")}
-          </legend>
-          <div className="mt-3 grid gap-5">
-            <CalculatorField
-              errorMessage={errors.monthlyRent}
-              helperText={t("rentBuy.field.monthlyRent.helper")}
-              inputId="monthlyRent"
-              label={t("rentBuy.field.monthlyRent.label")}
-            >
-              <NumericInput
-                id="monthlyRent"
-                name="monthlyRent"
-                min="0"
-                step="50"
-                value={values.monthlyRent}
-                onValueChange={(next) => handleValueChange("monthlyRent", next)}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-          </div>
-        </fieldset>
-
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("rentBuy.field.assumptions")}
-          </legend>
-          <div className="mt-3 grid gap-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={errors.annualAppreciationRate}
               helperText={t("rentBuy.field.annualAppreciationRate.helper")}
@@ -420,13 +355,19 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="annualAppreciationRate"
                 name="annualAppreciationRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.annualAppreciationRate)}
                 value={values.annualAppreciationRate}
                 onValueChange={(next) =>
                   handleValueChange("annualAppreciationRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "2%", value: 2 },
+                  { label: "3%", value: 3 },
+                  { label: "4%", value: 4 },
+                ]}
               />
             </CalculatorField>
 
@@ -439,281 +380,347 @@ export function RentVsBuyCalculator() {
               <NumericInput
                 id="renterAnnualReturnRate"
                 name="renterAnnualReturnRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.renterAnnualReturnRate)}
                 value={values.renterAnnualReturnRate}
                 onValueChange={(next) =>
                   handleValueChange("renterAnnualReturnRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "4%", value: 4 },
+                  { label: "5%", value: 5 },
+                  { label: "7%", value: 7 },
+                ]}
               />
             </CalculatorField>
           </div>
-        </fieldset>
+        </FormSection>
 
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-          >
-            {t("rentBuy.button.compare")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("common.reset")}
-          </Button>
-        </div>
+        <FormCollapsibleSection
+          title={t("rentBuy.field.ownershipCosts")}
+          description={t("common.optionalCostsHint")}
+          summaryBadge={`${formatCurrency(monthlyOwnershipSubtotal)}${t("common.perMonth")}`}
+          hasErrors={hasOwnershipErrors}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <CalculatorField
+              errorMessage={errors.monthlyMaintenance}
+              helperText={t("rentBuy.field.monthlyMaintenance.helper")}
+              inputId="monthlyMaintenance"
+              label={t("rentBuy.field.monthlyMaintenance.label")}
+            >
+              <NumericInput
+                id="monthlyMaintenance"
+                name="monthlyMaintenance"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="50"
+                hasError={Boolean(errors.monthlyMaintenance)}
+                value={values.monthlyMaintenance}
+                onValueChange={(next) =>
+                  handleValueChange("monthlyMaintenance", next)
+                }
+              />
+            </CalculatorField>
+
+            <CalculatorField
+              errorMessage={errors.annualCukaiTaksiran}
+              helperText={t("rentBuy.field.annualCukaiTaksiran.helper")}
+              inputId="annualCukaiTaksiran"
+              label={t("rentBuy.field.annualCukaiTaksiran.label")}
+            >
+              <NumericInput
+                id="annualCukaiTaksiran"
+                name="annualCukaiTaksiran"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="10"
+                hasError={Boolean(errors.annualCukaiTaksiran)}
+                value={values.annualCukaiTaksiran}
+                onValueChange={(next) =>
+                  handleValueChange("annualCukaiTaksiran", next)
+                }
+              />
+            </CalculatorField>
+
+            <CalculatorField
+              errorMessage={errors.annualCukaiTanahOrPetak}
+              helperText={t("rentBuy.field.annualCukaiTanahOrPetak.helper")}
+              inputId="annualCukaiTanahOrPetak"
+              label={t("rentBuy.field.annualCukaiTanahOrPetak.label")}
+            >
+              <NumericInput
+                id="annualCukaiTanahOrPetak"
+                name="annualCukaiTanahOrPetak"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="10"
+                hasError={Boolean(errors.annualCukaiTanahOrPetak)}
+                value={values.annualCukaiTanahOrPetak}
+                onValueChange={(next) =>
+                  handleValueChange("annualCukaiTanahOrPetak", next)
+                }
+              />
+            </CalculatorField>
+
+            <CalculatorField
+              errorMessage={errors.annualIndahWaterCost}
+              helperText={t("rentBuy.field.annualIndahWaterCost.helper")}
+              inputId="annualIndahWaterCost"
+              label={t("rentBuy.field.annualIndahWaterCost.label")}
+            >
+              <NumericInput
+                id="annualIndahWaterCost"
+                name="annualIndahWaterCost"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="10"
+                hasError={Boolean(errors.annualIndahWaterCost)}
+                value={values.annualIndahWaterCost}
+                onValueChange={(next) =>
+                  handleValueChange("annualIndahWaterCost", next)
+                }
+              />
+            </CalculatorField>
+
+            <CalculatorField
+              errorMessage={errors.otherMonthlyCosts}
+              helperText={t("rentBuy.field.otherMonthlyCosts.helper")}
+              inputId="otherMonthlyCosts"
+              label={t("rentBuy.field.otherMonthlyCosts.label")}
+            >
+              <NumericInput
+                id="otherMonthlyCosts"
+                name="otherMonthlyCosts"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="50"
+                hasError={Boolean(errors.otherMonthlyCosts)}
+                value={values.otherMonthlyCosts}
+                onValueChange={(next) =>
+                  handleValueChange("otherMonthlyCosts", next)
+                }
+              />
+            </CalculatorField>
+          </div>
+        </FormCollapsibleSection>
       </form>
 
       <div className="grid min-w-0 gap-5">
         {comparison ? (
           <>
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("rentBuy.overview.heading")}
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <MetricCard
-              label={t("rentBuy.metric.loanPrincipal.term")}
-              value={formatCurrency(comparison.loanPrincipal)}
+            <HeroMetricCard
+              tone={comparison.verdict === "tied" ? "tint" : "positive"}
+              eyebrow={t("rentBuy.verdict.heading")}
+              label={
+                comparison.breakEvenYear !== null
+                  ? t("rentBuy.verdict.breakEvenYear").replace(
+                      "{year}",
+                      String(comparison.breakEvenYear),
+                    )
+                  : t("rentBuy.verdict.noBreakEven")
+              }
+              value={t(verdictLabelKeys[comparison.verdict])}
+              subtitle={
+                wealthGap > 0
+                  ? t("rentBuy.hero.aheadBy")
+                      .replace("{amount}", formatCurrency(wealthGap))
+                      .replace("{year}", String(values.comparisonHorizonYears))
+                  : undefined
+              }
+              highlights={[
+                {
+                  label: t("rentBuy.metric.buyerEquity.term"),
+                  value: formatCurrency(comparison.finalBuyerEquity),
+                },
+                {
+                  label: t("rentBuy.metric.renterPortfolioValue.term"),
+                  value: formatCurrency(comparison.finalRenterPortfolioValue),
+                },
+              ]}
             />
-            <MetricCard
-              label={t("rentBuy.overview.monthlyInstalment")}
-              value={formatCurrency(comparison.monthlyInstalment)}
-            />
-            <MetricCard
-              label={t("rentBuy.metric.monthlyOwnershipCosts.term")}
-              value={formatCurrency(comparison.monthlyEquivalentOwnershipCosts)}
-            />
-            <MetricCard
-              label={t("rentBuy.metric.buyMonthlyBudget.term")}
-              value={formatCurrency(comparison.buyMonthlyBudget)}
-            />
-            <MetricCard
-              label={t("rentBuy.metric.renterMonthlyInvestment.term")}
-              value={formatCurrency(comparison.renterMonthlyInvestment)}
-            />
-            <MetricCard
-              label={t("rentBuy.metric.buyerEquity.term")}
-              value={formatCurrency(comparison.finalBuyerEquity)}
-            />
-            <MetricCard
-              label={t("rentBuy.metric.renterPortfolioValue.term")}
-              value={formatCurrency(comparison.finalRenterPortfolioValue)}
-            />
-          </div>
-          {comparison.renterMonthlyInvestment === 0 ? (
-            <p className="text-muted-foreground mt-5 text-sm leading-6">
-              {t("rentBuy.verdict.renterInvestsNothing")}
-            </p>
-          ) : null}
-          <p className="text-muted-foreground mt-5 text-sm leading-6">
-            {t("rentBuy.overview.basis")
-              .replace(
-                "{rate}",
-                formatPercentage(submittedValues.annualFinancingRate),
-              )
-              .replace(
-                "{horizon}",
-                String(submittedValues.comparisonHorizonYears),
-              )
-              .replace(
-                "{tenure}",
-                String(submittedValues.financingTenureYears),
-              )}
-          </p>
-        </section>
 
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("rentBuy.verdict.heading")}
-          </p>
-          <p className="text-(--foreground) mt-4 text-xl font-semibold leading-8">
-            {t(verdictLabelKeys[comparison.verdict])}
-          </p>
-          <p className="text-muted-foreground mt-2 text-sm leading-6">
-            {comparison.breakEvenYear !== null
-              ? t("rentBuy.verdict.breakEvenYear").replace(
-                  "{year}",
-                  String(comparison.breakEvenYear),
-                )
-              : t("rentBuy.verdict.noBreakEven")}
-          </p>
-        </section>
+            <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              {comparison.yearlyComparison.length >= 2 ? (
+                <TrendLineChart
+                  title={t("rentBuy.chart.trajectoryTitle")}
+                  labels={comparison.yearlyComparison.map((row) =>
+                    t("period.year").replace("{n}", String(row.year)),
+                  )}
+                  highlightIndex={breakEvenIndex >= 0 ? breakEvenIndex : null}
+                  highlightLabel={
+                    comparison.breakEvenYear !== null
+                      ? t("period.year").replace(
+                          "{n}",
+                          String(comparison.breakEvenYear),
+                        )
+                      : undefined
+                  }
+                  series={[
+                    {
+                      id: "buyer",
+                      label: t("rentBuy.table.buyerEquity"),
+                      color: "chart-2",
+                      values: comparison.yearlyComparison.map(
+                        (row) => row.buyerEquity,
+                      ),
+                      fillArea: true,
+                    },
+                    {
+                      id: "renter",
+                      label: t("rentBuy.table.renterPortfolioValue"),
+                      color: "chart-3",
+                      values: comparison.yearlyComparison.map(
+                        (row) => row.renterPortfolioValue,
+                      ),
+                    },
+                  ]}
+                />
+              ) : null}
 
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-                {t("rentBuy.projection.heading")}
+              <div className="border-t border-border/70 pt-5">
+                <VisualBreakdownBar
+                  title={t("rentBuy.chart.monthlyTitle")}
+                  segments={[
+                    {
+                      label: t("rentBuy.chart.rent"),
+                      value: values.monthlyRent,
+                      formattedValue: formatCurrency(values.monthlyRent),
+                      color: "chart-1",
+                    },
+                    ...(comparison.renterMonthlyInvestment > 0
+                      ? [
+                          {
+                            label: t("rentBuy.chart.investedDiff"),
+                            value: comparison.renterMonthlyInvestment,
+                            formattedValue: formatCurrency(
+                              comparison.renterMonthlyInvestment,
+                            ),
+                            color: "chart-3" as const,
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            </section>
+
+            <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                {t("rentBuy.overview.heading")}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold">
-                {t("rentBuy.projection.range").replace(
-                  "{n}",
-                  String(comparison.yearlyComparison.length),
-                )}
-              </h2>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-expanded={isTableOpen}
-              aria-label={
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <MetricCard
+                  label={t("rentBuy.metric.loanPrincipal.term")}
+                  value={formatCurrency(comparison.loanPrincipal)}
+                />
+                <MetricCard
+                  label={t("rentBuy.overview.monthlyInstalment")}
+                  value={formatCurrency(comparison.monthlyInstalment)}
+                />
+                <MetricCard
+                  label={t("rentBuy.metric.monthlyOwnershipCosts.term")}
+                  value={formatCurrency(
+                    comparison.monthlyEquivalentOwnershipCosts,
+                  )}
+                />
+                <MetricCard
+                  label={t("rentBuy.metric.buyMonthlyBudget.term")}
+                  value={formatCurrency(comparison.buyMonthlyBudget)}
+                  tone="accent"
+                />
+                <MetricCard
+                  label={t("rentBuy.metric.renterMonthlyInvestment.term")}
+                  value={formatCurrency(comparison.renterMonthlyInvestment)}
+                />
+              </div>
+
+              {comparison.renterMonthlyInvestment === 0 ? (
+                <p className="mt-4 rounded-2xl bg-warning-soft/75 px-3.5 py-2.5 text-xs font-medium leading-5 text-warning-foreground">
+                  {t("rentBuy.verdict.renterInvestsNothing")}
+                </p>
+              ) : null}
+
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                {t("rentBuy.overview.basis")
+                  .replace("{rate}", formatPercentage(values.annualFinancingRate))
+                  .replace("{horizon}", String(values.comparisonHorizonYears))
+                  .replace("{tenure}", String(values.financingTenureYears))}
+              </p>
+            </section>
+
+            <ProjectionTableSection
+              eyebrow={t("rentBuy.projection.heading")}
+              heading={t("rentBuy.projection.range").replace(
+                "{n}",
+                String(comparison.yearlyComparison.length),
+              )}
+              isOpen={isTableOpen}
+              onToggle={() => setIsTableOpen((prev) => !prev)}
+              toggleAriaLabel={
                 isTableOpen
                   ? t("common.hideYearlyProjection")
                   : t("common.showYearlyProjection")
               }
-              onClick={() => setIsTableOpen((prev) => !prev)}
-              className="rounded-full border border-border text-muted-foreground hover:bg-card hover:text-(--foreground)"
             >
-              <svg
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                aria-hidden="true"
-                className={`h-4 w-4 transition-transform duration-200 ${
-                  isTableOpen ? "rotate-180" : "rotate-0"
-                }`}
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </Button>
-          </div>
-          {isTableOpen ? (
-            <div className="mt-5 overflow-x-auto">
-              <table className="min-w-full border-separate border-spacing-y-2 text-left text-sm">
-                <thead>
-                  <tr className="text-muted-foreground">
-                    <th className="pb-2 pr-4 font-medium">
-                      {t("rentBuy.table.year")}
-                    </th>
-                    <th className="pb-2 pr-4 font-medium">
+              <table className="min-w-full border-collapse text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm">
+                  <tr className="border-b border-border text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    <th className="px-4 py-3">{t("rentBuy.table.year")}</th>
+                    <th className="px-4 py-3 text-right">
                       {t("rentBuy.table.remainingLoanBalance")}
                     </th>
-                    <th className="pb-2 pr-4 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("rentBuy.table.buyerEquity")}
                     </th>
-                    <th className="pb-2 pr-4 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("rentBuy.table.renterPortfolioValue")}
                     </th>
-                    <th className="pb-2 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("rentBuy.table.leader")}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-border/70">
                   {comparison.yearlyComparison.map((row) => (
-                    <tr key={row.year} className="bg-card rounded-2xl">
-                      <td className="rounded-l-2xl px-4 py-3 whitespace-nowrap">
+                    <tr
+                      key={row.year}
+                      className="bg-card/80 transition-colors hover:bg-surface-subtle/60"
+                    >
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">
                         {t("period.year").replace("{n}", String(row.year))}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                         {formatCurrency(row.remainingLoanBalance)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                         {formatCurrency(row.buyerEquity)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                         {formatCurrency(row.renterPortfolioValue)}
                       </td>
-                      <td className="rounded-r-2xl px-4 py-3 font-semibold">
+                      <td className="px-4 py-2.5 text-right font-semibold text-primary">
                         {t(leaderLabelKeys[row.leader])}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          ) : null}
-        </section>
+            </ProjectionTableSection>
 
-        <MetricGlossary />
+            <MetricGlossary entries={metricDefinitionKeys} />
           </>
         ) : (
-          <ResultsEmptyState />
+          <ResultsInvalidState />
         )}
       </div>
-    </div>
-  );
-}
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="text-primary cursor-pointer text-sm font-medium uppercase tracking-[0.2em]">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-(--foreground) text-sm font-semibold">
-                {t(termKey)}
-              </dt>
-              <dd className="text-muted-foreground mt-1 text-sm leading-6">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="bg-card min-w-0 rounded-3xl border border-border p-4">
-      <p className="text-muted-foreground text-sm leading-5">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
     </div>
   );
 }

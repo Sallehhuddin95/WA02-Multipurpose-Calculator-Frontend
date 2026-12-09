@@ -10,33 +10,24 @@ describe("SalaryCalculator", () => {
     localStorage.clear();
   });
 
-  it("shows an empty results panel before calculating and the breakdown after", async () => {
-    const user = userEvent.setup();
-
+  it("shows live salary breakdown and employer cost immediately on load", () => {
     render(<SalaryCalculator />);
-
-    // Both the breakdown panel and the projection panel start empty.
-    expect(screen.getAllByText(/no results yet/i)).toHaveLength(2);
-    expect(screen.queryByText(/Employee Breakdown/i)).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: /calculate breakdown/i }),
-    );
 
     expect(screen.getByText(/Employee Breakdown/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Employer Cost/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Net take-home salary/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Total employer cost/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/Net take-home salary/i).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Total employer cost/i).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.getByRole("img", { name: /where your monthly gross salary goes/i }),
+    ).toBeInTheDocument();
   });
 
-  it("renders all four deduction lines for default Malaysian scenario", async () => {
-    const user = userEvent.setup();
-
+  it("renders all four deduction lines for default Malaysian scenario", () => {
     render(<SalaryCalculator />);
-
-    await user.click(
-      screen.getByRole("button", { name: /calculate breakdown/i }),
-    );
 
     expect(screen.getAllByText("EPF (Employee)").length).toBeGreaterThan(0);
     expect(screen.getAllByText("SOCSO").length).toBeGreaterThan(0);
@@ -44,34 +35,33 @@ describe("SalaryCalculator", () => {
     expect(screen.getAllByText("PCB (MTD)").length).toBeGreaterThan(0);
   });
 
-  it("shows employer contribution lines", async () => {
-    const user = userEvent.setup();
-
+  it("shows employer contribution lines", () => {
     render(<SalaryCalculator />);
-
-    await user.click(
-      screen.getByRole("button", { name: /calculate breakdown/i }),
-    );
 
     expect(screen.getAllByText("EPF (Employer)").length).toBeGreaterThan(0);
     expect(screen.getAllByText("SOCSO (Employer)").length).toBeGreaterThan(0);
     expect(screen.getAllByText("EIS (Employer)").length).toBeGreaterThan(0);
   });
 
-  it("shows radio buttons for all three worker categories", () => {
+  it("shows segmented radio options for all three worker categories", () => {
     render(<SalaryCalculator />);
 
-    expect(screen.getByText("Malaysian citizen")).toBeInTheDocument();
-    expect(screen.getByText("Permanent resident")).toBeInTheDocument();
-    expect(screen.getByText("Foreign worker")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "Malaysian citizen" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "Permanent resident" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "Foreign worker" }),
+    ).toBeInTheDocument();
   });
 
   it("shows EPF opt-in toggle for foreign worker", async () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
-    const foreignOption = screen.getByText("Foreign worker");
-    await user.click(foreignOption);
+    await user.click(screen.getByRole("radio", { name: "Foreign worker" }));
 
     expect(screen.getByText(/Opt in to EPF contributions/i)).toBeInTheDocument();
   });
@@ -79,7 +69,9 @@ describe("SalaryCalculator", () => {
   it("hides EPF opt-in for Malaysian citizen", () => {
     render(<SalaryCalculator />);
 
-    expect(screen.queryByText(/Opt in to EPF contributions/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Opt in to EPF contributions/i),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the EPF rate fields for a foreign worker without the EPF opt-in", async () => {
@@ -88,7 +80,7 @@ describe("SalaryCalculator", () => {
 
     expect(screen.getByLabelText(/employee epf rate/i)).toBeInTheDocument();
 
-    await user.click(screen.getByText("Foreign worker"));
+    await user.click(screen.getByRole("radio", { name: "Foreign worker" }));
 
     expect(
       screen.queryByLabelText(/employee epf rate/i),
@@ -102,7 +94,7 @@ describe("SalaryCalculator", () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
-    await user.click(screen.getByText("Foreign worker"));
+    await user.click(screen.getByRole("radio", { name: "Foreign worker" }));
     await user.click(screen.getByText(/Opt in to EPF contributions/i));
 
     expect(screen.getByLabelText(/employee epf rate/i)).toBeInTheDocument();
@@ -115,43 +107,37 @@ describe("SalaryCalculator", () => {
     expect(screen.getByText(/Lindung24 protection/i)).toBeInTheDocument();
   });
 
-  it("shows annualised projection when details are expanded", async () => {
+  it("shows annualised projection when accordion is expanded", async () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
     await user.click(
-      screen.getByRole("button", { name: /calculate breakdown/i }),
+      screen.getByRole("button", { name: /Annualised Projection/i }),
     );
 
-    const summary = screen.getByText("Annualised Projection");
-    await user.click(summary);
-
-    expect(screen.getByText("Annual net take-home")).toBeInTheDocument();
+    expect(screen.getAllByText("Annual net take-home").length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText("Annual employer cost")).toBeInTheDocument();
   });
 
-  it("shows validation error for negative salary", async () => {
-    const user = userEvent.setup();
+  it("shows validation error live for negative salary", async () => {
     render(<SalaryCalculator />);
 
     const salaryInput = screen.getByLabelText(/Gross monthly salary/i);
     fireEvent.change(salaryInput, { target: { value: "-1000" } });
 
-    await user.click(screen.getByRole("button", { name: /calculate breakdown/i }));
-
     expect(
       await screen.findByText(/Gross monthly salary must be greater than zero/i),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Employee Breakdown/i)).not.toBeInTheDocument();
   });
 
-  it("recalculates when gross salary changes and form is submitted", async () => {
-    const user = userEvent.setup();
+  it("recalculates live when gross salary changes", () => {
     render(<SalaryCalculator />);
 
     const salaryInput = screen.getByLabelText(/Gross monthly salary/i);
     fireEvent.change(salaryInput, { target: { value: "7500" } });
-
-    await user.click(screen.getByRole("button", { name: /calculate breakdown/i }));
 
     const grossValues = screen.getAllByText(/7,\s*500/i);
     expect(grossValues.length).toBeGreaterThan(0);

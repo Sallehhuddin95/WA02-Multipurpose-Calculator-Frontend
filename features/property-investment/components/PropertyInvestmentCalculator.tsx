@@ -1,16 +1,25 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React, { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import {
+  FormCollapsibleSection,
+  FormHeaderBar,
+  FormSection,
+} from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ProjectionTableSection } from "@/components/calculator/ProjectionTable";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { TrendLineChart } from "@/components/calculator/TrendLineChart";
+import { ComparisonBarChart } from "@/components/calculator/VisualBreakdownBar";
 import { NumericInput } from "@/components/NumericInput";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { createPropertyInvestmentFormSchema } from "@/features/property-investment/schemas/property-investment-form";
@@ -78,10 +87,12 @@ const strategyLabelKeys: Record<PropertyInvestmentStrategyId, MessageKey> = {
     "property.strategy.instalmentAndCostsMatched.label",
 };
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const REIT_STRATEGY_ORDER: readonly Exclude<
+  PropertyInvestmentStrategyId,
+  "property"
+>[] = ["instalment-matched", "instalment-and-costs-matched"];
+
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "property.metric.equityAtSale.term",
     definitionKey: "property.metric.equityAtSale.definition",
@@ -116,9 +127,7 @@ const metricDefinitionKeys: ReadonlyArray<{
   },
 ];
 
-function getRankedStrategies(
-  comparison: PropertyInvestmentComparisonResult,
-) {
+function getRankedStrategies(comparison: PropertyInvestmentComparisonResult) {
   return PROPERTY_INVESTMENT_STRATEGY_IDS.map((strategyId) => ({
     strategyId,
     netReturn:
@@ -130,31 +139,12 @@ function getRankedStrategies(
 
 export function PropertyInvestmentCalculator() {
   const t = useTranslations();
-  const [values, setValues, { reset, isHydrated, restored }] =
-    usePersistedState(STORAGE_KEY, defaultValues, validatePropertyInvestmentForm);
-  const [errors, setErrors] = useState<FieldErrorMap>({});
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [comparison, setComparison] =
-    useState<PropertyInvestmentComparisonResult | null>(null);
-  const [submittedValues, setSubmittedValues] =
-    useState<PropertyInvestmentFormValues>(defaultValues);
+  const [values, setValues, { reset }] = usePersistedState(
+    STORAGE_KEY,
+    defaultValues,
+    validatePropertyInvestmentForm,
+  );
   const [isTableOpen, setIsTableOpen] = useState(false);
-
-  const recomputedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isHydrated || recomputedRef.current) {
-      return;
-    }
-
-    recomputedRef.current = true;
-
-    if (restored) {
-      setComparison(projectPropertyInvestment(values));
-      setSubmittedValues(values);
-    }
-  }, [isHydrated, restored, values]);
 
   function handleValueChange<K extends keyof PropertyInvestmentFormValues>(
     key: K,
@@ -166,511 +156,616 @@ export function PropertyInvestmentCalculator() {
     }));
   }
 
-  function handleReset() {
-    reset();
-    setErrors({});
-    setComparison(null);
-    setSubmittedValues(defaultValues);
+  const parsed = createPropertyInvestmentFormSchema(t).safeParse(values);
+  const errors: FieldErrorMap = {};
+  if (!parsed.success) {
+    parsed.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as
+        | keyof PropertyInvestmentFormValues
+        | undefined;
+      if (fieldName && !errors[fieldName]) {
+        errors[fieldName] = issue.message;
+      }
+    });
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const comparison: PropertyInvestmentComparisonResult | null = parsed.success
+    ? projectPropertyInvestment(parsed.data)
+    : null;
 
-    const parsedValues = createPropertyInvestmentFormSchema(t).safeParse(values);
+  const isCustomised =
+    JSON.stringify(values) !== JSON.stringify(defaultValues);
 
-    if (!parsedValues.success) {
-      const nextErrors: FieldErrorMap = {};
+  const monthlyExpensesSubtotal =
+    values.monthlyMaintenanceAllowance +
+    values.monthlySinkingFund +
+    (values.annualCukaiTaksiran +
+      values.annualCukaiTanahOrPetak +
+      values.annualIndahWaterCost +
+      values.annualRepairAllowance +
+      values.annualFireInsurance +
+      values.annualOtherCosts) /
+      12;
 
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof PropertyInvestmentFormValues
-          | undefined;
+  const hasExpenseErrors = Boolean(
+    errors.monthlyMaintenanceAllowance ||
+      errors.monthlySinkingFund ||
+      errors.annualCukaiTaksiran ||
+      errors.annualCukaiTanahOrPetak ||
+      errors.annualIndahWaterCost ||
+      errors.annualRepairAllowance ||
+      errors.annualFireInsurance ||
+      errors.annualOtherCosts,
+  );
 
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
+  const downPaymentHint =
+    values.purchasePrice > 0
+      ? t("property.hint.downPayment")
+          .replace(
+            "{pct}",
+            formatPercentage(
+              (values.downPayment / values.purchasePrice) * 100,
+            ),
+          )
+          .replace(
+            "{loan}",
+            formatCurrency(Math.max(values.purchasePrice - values.downPayment, 0)),
+          )
+      : undefined;
 
-      setErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setComparison(null);
-      return;
-    }
+  const effectiveMonthlyRent =
+    (values.monthlyRent * Math.min(Math.max(values.occupancyRatePercent, 0), 100)) /
+    100;
+  const effectiveRentHint = t("property.hint.effectiveRent").replace(
+    "{amount}",
+    formatCurrency(effectiveMonthlyRent),
+  );
 
-    setErrors({});
-    setComparison(projectPropertyInvestment(parsedValues.data));
-    setSubmittedValues(parsedValues.data);
-  }
+  const downPaymentPresets =
+    values.purchasePrice > 0
+      ? [
+          { label: "10%", value: Math.round(values.purchasePrice * 0.1) },
+          { label: "20%", value: Math.round(values.purchasePrice * 0.2) },
+        ]
+      : undefined;
+
+  const ranked = comparison ? getRankedStrategies(comparison) : [];
+  const leader = ranked[0];
+  const runnerUp = ranked[1];
+  const leadGap = leader && runnerUp ? leader.netReturn - runnerUp.netReturn : 0;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+    <div className="grid gap-7 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start">
       <form
         noValidate
-        onSubmit={handleSubmit}
-        className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+        onSubmit={(event) => event.preventDefault()}
+        className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6"
       >
+        <FormHeaderBar isCustomised={isCustomised} onReset={reset} />
+
+        <FormSection title={t("property.section.financing")}>
           <CalculatorField
             errorMessage={errors.purchasePrice}
             helperText={t("property.field.purchasePrice.helper")}
             inputId="purchasePrice"
             label={t("property.field.purchasePrice.label")}
           >
-          <NumericInput
-            id="purchasePrice"
-            name="purchasePrice"
-            min="0"
-            step="1000"
-            value={values.purchasePrice}
-            onValueChange={(next) => handleValueChange("purchasePrice", next)}
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-          />
-        </CalculatorField>
-
-        <SegmentedControl
-          label={t("property.field.inputMethod")}
-          onValueChange={(next) =>
-            handleValueChange("inputMode", next as typeof values.inputMode)
-          }
-          options={[
-            { label: t("property.mode.downPayment"), value: "down-payment" },
-            {
-              label: t("property.mode.loanPrincipal"),
-              value: "loan-principal",
-            },
-          ]}
-          value={values.inputMode}
-        />
-
-        {values.inputMode === "down-payment" ? (
-          <CalculatorField
-            errorMessage={errors.downPayment}
-            helperText={t("property.field.downPayment.helper")}
-            inputId="downPayment"
-            label={t("property.field.downPayment.label")}
-          >
             <NumericInput
-              id="downPayment"
-              name="downPayment"
+              id="purchasePrice"
+              name="purchasePrice"
+              prefix={t("common.unit.rm")}
+              formatThousands
               min="0"
               step="1000"
-              value={values.downPayment}
-              onValueChange={(next) => handleValueChange("downPayment", next)}
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        ) : (
-          <CalculatorField
-            errorMessage={errors.loanPrincipal}
-            helperText={t("property.field.loanPrincipal.helper")}
-            inputId="loanPrincipal"
-            label={t("property.field.loanPrincipal.label")}
-          >
-            <NumericInput
-              id="loanPrincipal"
-              name="loanPrincipal"
-              min="0"
-              step="1000"
-              value={values.loanPrincipal}
-              onValueChange={(next) => handleValueChange("loanPrincipal", next)}
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        )}
-
-        <div className="grid gap-5 md:grid-cols-2">
-          <CalculatorField
-            errorMessage={errors.annualFinancingRate}
-            helperText={t("property.field.annualFinancingRate.helper")}
-            inputId="annualFinancingRate"
-            label={t("property.field.annualFinancingRate.label")}
-          >
-            <NumericInput
-              id="annualFinancingRate"
-              name="annualFinancingRate"
-              min="0"
-              step="0.1"
-              value={values.annualFinancingRate}
-              onValueChange={(next) =>
-                handleValueChange("annualFinancingRate", next)
-              }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              hasError={Boolean(errors.purchasePrice)}
+              value={values.purchasePrice}
+              onValueChange={(next) => handleValueChange("purchasePrice", next)}
+              presets={[
+                { label: "RM 350k", value: 350000 },
+                { label: "RM 450k", value: 450000 },
+                { label: "RM 650k", value: 650000 },
+              ]}
             />
           </CalculatorField>
 
-          <CalculatorField
-            errorMessage={errors.financingTenureYears}
-            helperText={t("property.field.financingTenureYears.helper")}
-            inputId="financingTenureYears"
-            label={t("property.field.financingTenureYears.label")}
-          >
-            <NumericInput
-              id="financingTenureYears"
-              name="financingTenureYears"
-              min="1"
-              step="1"
-              value={values.financingTenureYears}
-              onValueChange={(next) =>
-                handleValueChange("financingTenureYears", next)
-              }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        </div>
-
-        <CalculatorField
-          errorMessage={errors.holdingPeriodYears}
-          helperText={t("property.field.holdingPeriodYears.helper")}
-          inputId="holdingPeriodYears"
-          label={t("property.field.holdingPeriodYears.label")}
-        >
-          <NumericInput
-            id="holdingPeriodYears"
-            name="holdingPeriodYears"
-            min="1"
-            step="1"
-            value={values.holdingPeriodYears}
+          <SegmentedControl
+            label={t("property.field.inputMethod")}
             onValueChange={(next) =>
-              handleValueChange("holdingPeriodYears", next)
+              handleValueChange("inputMode", next as typeof values.inputMode)
             }
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+            options={[
+              { label: t("property.mode.downPayment"), value: "down-payment" },
+              {
+                label: t("property.mode.loanPrincipal"),
+                value: "loan-principal",
+              },
+            ]}
+            value={values.inputMode}
           />
-        </CalculatorField>
 
-        <div className="grid gap-5 md:grid-cols-2">
-          <CalculatorField
-            errorMessage={errors.monthlyRent}
-            helperText={t("property.field.monthlyRent.helper")}
-            inputId="monthlyRent"
-            label={t("property.field.monthlyRent.label")}
-          >
-            <NumericInput
-              id="monthlyRent"
-              name="monthlyRent"
-              min="0"
-              step="50"
-              value={values.monthlyRent}
-              onValueChange={(next) => handleValueChange("monthlyRent", next)}
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-
-          <CalculatorField
-            errorMessage={errors.occupancyRatePercent}
-            helperText={t("property.field.occupancyRatePercent.helper")}
-            inputId="occupancyRatePercent"
-            label={t("property.field.occupancyRatePercent.label")}
-          >
-            <NumericInput
-              id="occupancyRatePercent"
-              name="occupancyRatePercent"
-              min="0"
-              max="100"
-              step="1"
-              value={values.occupancyRatePercent}
-              onValueChange={(next) =>
-                handleValueChange("occupancyRatePercent", next)
-              }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        </div>
-
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("property.field.expenses")}
-          </legend>
-          <div className="mt-3 grid gap-5 md:grid-cols-2">
+          {values.inputMode === "down-payment" ? (
             <CalculatorField
-              errorMessage={errors.monthlyMaintenanceAllowance}
-              helperText={t("property.field.monthlyMaintenanceAllowance.helper")}
-              inputId="monthlyMaintenanceAllowance"
-              label={t("property.field.monthlyMaintenanceAllowance.label")}
+              derivedHint={downPaymentHint}
+              errorMessage={errors.downPayment}
+              helperText={t("property.field.downPayment.helper")}
+              inputId="downPayment"
+              label={t("property.field.downPayment.label")}
             >
               <NumericInput
-                id="monthlyMaintenanceAllowance"
-                name="monthlyMaintenanceAllowance"
+                id="downPayment"
+                name="downPayment"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
-                step="50"
-                value={values.monthlyMaintenanceAllowance}
+                step="1000"
+                hasError={Boolean(errors.downPayment)}
+                value={values.downPayment}
+                onValueChange={(next) => handleValueChange("downPayment", next)}
+                presets={downPaymentPresets}
+              />
+            </CalculatorField>
+          ) : (
+            <CalculatorField
+              errorMessage={errors.loanPrincipal}
+              helperText={t("property.field.loanPrincipal.helper")}
+              inputId="loanPrincipal"
+              label={t("property.field.loanPrincipal.label")}
+            >
+              <NumericInput
+                id="loanPrincipal"
+                name="loanPrincipal"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="1000"
+                hasError={Boolean(errors.loanPrincipal)}
+                value={values.loanPrincipal}
                 onValueChange={(next) =>
-                  handleValueChange("monthlyMaintenanceAllowance", next)
+                  handleValueChange("loanPrincipal", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              />
+            </CalculatorField>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <CalculatorField
+              errorMessage={errors.annualFinancingRate}
+              helperText={t("property.field.annualFinancingRate.helper")}
+              inputId="annualFinancingRate"
+              label={t("property.field.annualFinancingRate.label")}
+            >
+              <NumericInput
+                id="annualFinancingRate"
+                name="annualFinancingRate"
+                suffix={t("common.unit.percent")}
+                min="0"
+                step="0.1"
+                hasError={Boolean(errors.annualFinancingRate)}
+                value={values.annualFinancingRate}
+                onValueChange={(next) =>
+                  handleValueChange("annualFinancingRate", next)
+                }
               />
             </CalculatorField>
 
             <CalculatorField
-              errorMessage={errors.monthlySinkingFund}
-              helperText={t("property.field.monthlySinkingFund.helper")}
-              inputId="monthlySinkingFund"
-              label={t("property.field.monthlySinkingFund.label")}
+              errorMessage={errors.financingTenureYears}
+              helperText={t("property.field.financingTenureYears.helper")}
+              inputId="financingTenureYears"
+              label={t("property.field.financingTenureYears.label")}
             >
               <NumericInput
-                id="monthlySinkingFund"
-                name="monthlySinkingFund"
-                min="0"
-                step="10"
-                value={values.monthlySinkingFund}
+                id="financingTenureYears"
+                name="financingTenureYears"
+                suffix={t("common.unit.years")}
+                min="1"
+                step="1"
+                hasError={Boolean(errors.financingTenureYears)}
+                value={values.financingTenureYears}
                 onValueChange={(next) =>
-                  handleValueChange("monthlySinkingFund", next)
+                  handleValueChange("financingTenureYears", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: `30 ${t("common.unit.years")}`, value: 30 },
+                  { label: `35 ${t("common.unit.years")}`, value: 35 },
+                ]}
               />
             </CalculatorField>
 
             <CalculatorField
-              errorMessage={errors.annualCukaiTaksiran}
-              helperText={t("property.field.annualCukaiTaksiran.helper")}
-              inputId="annualCukaiTaksiran"
-              label={t("property.field.annualCukaiTaksiran.label")}
+              errorMessage={errors.holdingPeriodYears}
+              helperText={t("property.field.holdingPeriodYears.helper")}
+              inputId="holdingPeriodYears"
+              label={t("property.field.holdingPeriodYears.label")}
             >
               <NumericInput
-                id="annualCukaiTaksiran"
-                name="annualCukaiTaksiran"
-                min="0"
-                step="10"
-                value={values.annualCukaiTaksiran}
+                id="holdingPeriodYears"
+                name="holdingPeriodYears"
+                suffix={t("common.unit.years")}
+                min="1"
+                step="1"
+                hasError={Boolean(errors.holdingPeriodYears)}
+                value={values.holdingPeriodYears}
                 onValueChange={(next) =>
-                  handleValueChange("annualCukaiTaksiran", next)
+                  handleValueChange("holdingPeriodYears", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualCukaiTanahOrPetak}
-              helperText={t("property.field.annualCukaiTanahOrPetak.helper")}
-              inputId="annualCukaiTanahOrPetak"
-              label={t("property.field.annualCukaiTanahOrPetak.label")}
-            >
-              <NumericInput
-                id="annualCukaiTanahOrPetak"
-                name="annualCukaiTanahOrPetak"
-                min="0"
-                step="10"
-                value={values.annualCukaiTanahOrPetak}
-                onValueChange={(next) =>
-                  handleValueChange("annualCukaiTanahOrPetak", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualIndahWaterCost}
-              helperText={t("property.field.annualIndahWaterCost.helper")}
-              inputId="annualIndahWaterCost"
-              label={t("property.field.annualIndahWaterCost.label")}
-            >
-              <NumericInput
-                id="annualIndahWaterCost"
-                name="annualIndahWaterCost"
-                min="0"
-                step="10"
-                value={values.annualIndahWaterCost}
-                onValueChange={(next) =>
-                  handleValueChange("annualIndahWaterCost", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualRepairAllowance}
-              helperText={t("property.field.annualRepairAllowance.helper")}
-              inputId="annualRepairAllowance"
-              label={t("property.field.annualRepairAllowance.label")}
-            >
-              <NumericInput
-                id="annualRepairAllowance"
-                name="annualRepairAllowance"
-                min="0"
-                step="50"
-                value={values.annualRepairAllowance}
-                onValueChange={(next) =>
-                  handleValueChange("annualRepairAllowance", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualFireInsurance}
-              helperText={t("property.field.annualFireInsurance.helper")}
-              inputId="annualFireInsurance"
-              label={t("property.field.annualFireInsurance.label")}
-            >
-              <NumericInput
-                id="annualFireInsurance"
-                name="annualFireInsurance"
-                min="0"
-                step="10"
-                value={values.annualFireInsurance}
-                onValueChange={(next) =>
-                  handleValueChange("annualFireInsurance", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.annualOtherCosts}
-              helperText={t("property.field.annualOtherCosts.helper")}
-              inputId="annualOtherCosts"
-              label={t("property.field.annualOtherCosts.label")}
-            >
-              <NumericInput
-                id="annualOtherCosts"
-                name="annualOtherCosts"
-                min="0"
-                step="10"
-                value={values.annualOtherCosts}
-                onValueChange={(next) =>
-                  handleValueChange("annualOtherCosts", next)
-                }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: `5 ${t("common.unit.years")}`, value: 5 },
+                  { label: `10 ${t("common.unit.years")}`, value: 10 },
+                  { label: `15 ${t("common.unit.years")}`, value: 15 },
+                ]}
               />
             </CalculatorField>
           </div>
-        </fieldset>
+        </FormSection>
 
-        <SegmentedControl
-          label={t("property.field.insurance")}
-          onValueChange={(next) =>
-            handleValueChange(
-              "insuranceType",
-              next as typeof values.insuranceType,
-            )
-          }
-          options={[
-            { label: t("property.mode.mrtt"), value: "mrtt" },
-            { label: t("property.mode.mltt"), value: "mltt" },
-          ]}
-          value={values.insuranceType}
-        />
+        <FormSection title={t("property.section.rental")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <CalculatorField
+              derivedHint={effectiveRentHint}
+              errorMessage={errors.monthlyRent}
+              helperText={t("property.field.monthlyRent.helper")}
+              inputId="monthlyRent"
+              label={t("property.field.monthlyRent.label")}
+            >
+              <NumericInput
+                id="monthlyRent"
+                name="monthlyRent"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="50"
+                hasError={Boolean(errors.monthlyRent)}
+                value={values.monthlyRent}
+                onValueChange={(next) => handleValueChange("monthlyRent", next)}
+              />
+            </CalculatorField>
 
-        {values.insuranceType === "mrtt" ? (
-          <>
-            <SegmentedControl
-              label={t("property.field.mrttPaymentTreatment")}
-              onValueChange={(next) =>
-                handleValueChange(
-                  "mrttPaymentTreatment",
-                  next as typeof values.mrttPaymentTreatment,
-                )
-              }
-              options={[
-                { label: t("property.mode.mrttUpfront"), value: "upfront" },
-                { label: t("property.mode.mrttFinanced"), value: "financed" },
-              ]}
-              value={values.mrttPaymentTreatment}
-            />
-              <div className="mt-3">
-                <CalculatorField
-                  errorMessage={errors.mrttCost}
-                  helperText={t("property.field.mrttCost.helper")}
-                  inputId="mrttCost"
-                  label={t("property.field.mrttCost.label")}
-                >
-                  <NumericInput
-                    id="mrttCost"
-                    name="mrttCost"
-                    min="0"
-                    step="100"
-                    value={values.mrttCost}
-                    onValueChange={(next) => handleValueChange("mrttCost", next)}
-                    className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-                  />
-                </CalculatorField>
-              </div>
-            </>
-          ) : (
-            <div className="mt-3">
+            <CalculatorField
+              errorMessage={errors.occupancyRatePercent}
+              helperText={t("property.field.occupancyRatePercent.helper")}
+              inputId="occupancyRatePercent"
+              label={t("property.field.occupancyRatePercent.label")}
+            >
+              <NumericInput
+                id="occupancyRatePercent"
+                name="occupancyRatePercent"
+                suffix={t("common.unit.percent")}
+                min="0"
+                max="100"
+                step="1"
+                hasError={Boolean(errors.occupancyRatePercent)}
+                value={values.occupancyRatePercent}
+                onValueChange={(next) =>
+                  handleValueChange("occupancyRatePercent", next)
+                }
+                presets={[
+                  { label: "80%", value: 80 },
+                  { label: "90%", value: 90 },
+                  { label: "100%", value: 100 },
+                ]}
+              />
+            </CalculatorField>
+          </div>
+
+          <FormCollapsibleSection
+            title={t("property.field.expenses")}
+            description={t("common.optionalCostsHint")}
+            summaryBadge={`${formatCurrency(monthlyExpensesSubtotal)}${t("common.perMonth")}`}
+            hasErrors={hasExpenseErrors}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
               <CalculatorField
-                errorMessage={errors.annualMlttCost}
-                helperText={t("property.field.annualMlttCost.helper")}
-                inputId="annualMlttCost"
-                label={t("property.field.annualMlttCost.label")}
+                errorMessage={errors.monthlyMaintenanceAllowance}
+                helperText={t(
+                  "property.field.monthlyMaintenanceAllowance.helper",
+                )}
+                inputId="monthlyMaintenanceAllowance"
+                label={t("property.field.monthlyMaintenanceAllowance.label")}
               >
                 <NumericInput
-                  id="annualMlttCost"
-                  name="annualMlttCost"
+                  id="monthlyMaintenanceAllowance"
+                  name="monthlyMaintenanceAllowance"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
                   min="0"
                   step="50"
-                  value={values.annualMlttCost}
+                  hasError={Boolean(errors.monthlyMaintenanceAllowance)}
+                  value={values.monthlyMaintenanceAllowance}
                   onValueChange={(next) =>
-                    handleValueChange("annualMlttCost", next)
+                    handleValueChange("monthlyMaintenanceAllowance", next)
                   }
-                  className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.monthlySinkingFund}
+                helperText={t("property.field.monthlySinkingFund.helper")}
+                inputId="monthlySinkingFund"
+                label={t("property.field.monthlySinkingFund.label")}
+              >
+                <NumericInput
+                  id="monthlySinkingFund"
+                  name="monthlySinkingFund"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.monthlySinkingFund)}
+                  value={values.monthlySinkingFund}
+                  onValueChange={(next) =>
+                    handleValueChange("monthlySinkingFund", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualCukaiTaksiran}
+                helperText={t("property.field.annualCukaiTaksiran.helper")}
+                inputId="annualCukaiTaksiran"
+                label={t("property.field.annualCukaiTaksiran.label")}
+              >
+                <NumericInput
+                  id="annualCukaiTaksiran"
+                  name="annualCukaiTaksiran"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.annualCukaiTaksiran)}
+                  value={values.annualCukaiTaksiran}
+                  onValueChange={(next) =>
+                    handleValueChange("annualCukaiTaksiran", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualCukaiTanahOrPetak}
+                helperText={t("property.field.annualCukaiTanahOrPetak.helper")}
+                inputId="annualCukaiTanahOrPetak"
+                label={t("property.field.annualCukaiTanahOrPetak.label")}
+              >
+                <NumericInput
+                  id="annualCukaiTanahOrPetak"
+                  name="annualCukaiTanahOrPetak"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.annualCukaiTanahOrPetak)}
+                  value={values.annualCukaiTanahOrPetak}
+                  onValueChange={(next) =>
+                    handleValueChange("annualCukaiTanahOrPetak", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualIndahWaterCost}
+                helperText={t("property.field.annualIndahWaterCost.helper")}
+                inputId="annualIndahWaterCost"
+                label={t("property.field.annualIndahWaterCost.label")}
+              >
+                <NumericInput
+                  id="annualIndahWaterCost"
+                  name="annualIndahWaterCost"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.annualIndahWaterCost)}
+                  value={values.annualIndahWaterCost}
+                  onValueChange={(next) =>
+                    handleValueChange("annualIndahWaterCost", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualRepairAllowance}
+                helperText={t("property.field.annualRepairAllowance.helper")}
+                inputId="annualRepairAllowance"
+                label={t("property.field.annualRepairAllowance.label")}
+              >
+                <NumericInput
+                  id="annualRepairAllowance"
+                  name="annualRepairAllowance"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="50"
+                  hasError={Boolean(errors.annualRepairAllowance)}
+                  value={values.annualRepairAllowance}
+                  onValueChange={(next) =>
+                    handleValueChange("annualRepairAllowance", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualFireInsurance}
+                helperText={t("property.field.annualFireInsurance.helper")}
+                inputId="annualFireInsurance"
+                label={t("property.field.annualFireInsurance.label")}
+              >
+                <NumericInput
+                  id="annualFireInsurance"
+                  name="annualFireInsurance"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.annualFireInsurance)}
+                  value={values.annualFireInsurance}
+                  onValueChange={(next) =>
+                    handleValueChange("annualFireInsurance", next)
+                  }
+                />
+              </CalculatorField>
+
+              <CalculatorField
+                errorMessage={errors.annualOtherCosts}
+                helperText={t("property.field.annualOtherCosts.helper")}
+                inputId="annualOtherCosts"
+                label={t("property.field.annualOtherCosts.label")}
+              >
+                <NumericInput
+                  id="annualOtherCosts"
+                  name="annualOtherCosts"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="10"
+                  hasError={Boolean(errors.annualOtherCosts)}
+                  value={values.annualOtherCosts}
+                  onValueChange={(next) =>
+                    handleValueChange("annualOtherCosts", next)
+                  }
                 />
               </CalculatorField>
             </div>
+          </FormCollapsibleSection>
+        </FormSection>
+
+        <FormSection title={t("property.section.insurance")}>
+          <SegmentedControl
+            label={t("property.field.insurance")}
+            onValueChange={(next) =>
+              handleValueChange(
+                "insuranceType",
+                next as typeof values.insuranceType,
+              )
+            }
+            options={[
+              { label: t("property.mode.mrtt"), value: "mrtt" },
+              { label: t("property.mode.mltt"), value: "mltt" },
+            ]}
+            value={values.insuranceType}
+          />
+
+          {values.insuranceType === "mrtt" ? (
+            <>
+              <SegmentedControl
+                label={t("property.field.mrttPaymentTreatment")}
+                onValueChange={(next) =>
+                  handleValueChange(
+                    "mrttPaymentTreatment",
+                    next as typeof values.mrttPaymentTreatment,
+                  )
+                }
+                options={[
+                  { label: t("property.mode.mrttUpfront"), value: "upfront" },
+                  { label: t("property.mode.mrttFinanced"), value: "financed" },
+                ]}
+                value={values.mrttPaymentTreatment}
+              />
+              <CalculatorField
+                errorMessage={errors.mrttCost}
+                helperText={t("property.field.mrttCost.helper")}
+                inputId="mrttCost"
+                label={t("property.field.mrttCost.label")}
+              >
+                <NumericInput
+                  id="mrttCost"
+                  name="mrttCost"
+                  prefix={t("common.unit.rm")}
+                  formatThousands
+                  min="0"
+                  step="100"
+                  hasError={Boolean(errors.mrttCost)}
+                  value={values.mrttCost}
+                  onValueChange={(next) => handleValueChange("mrttCost", next)}
+                />
+              </CalculatorField>
+            </>
+          ) : (
+            <CalculatorField
+              errorMessage={errors.annualMlttCost}
+              helperText={t("property.field.annualMlttCost.helper")}
+              inputId="annualMlttCost"
+              label={t("property.field.annualMlttCost.label")}
+            >
+              <NumericInput
+                id="annualMlttCost"
+                name="annualMlttCost"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="50"
+                hasError={Boolean(errors.annualMlttCost)}
+                value={values.annualMlttCost}
+                onValueChange={(next) =>
+                  handleValueChange("annualMlttCost", next)
+                }
+              />
+            </CalculatorField>
+          )}
+        </FormSection>
+
+        <FormSection title={t("property.section.exitAndReit")}>
+          <SegmentedControl
+            label={t("property.field.exitValue")}
+            onValueChange={(next) =>
+              handleValueChange(
+                "exitValueMode",
+                next as typeof values.exitValueMode,
+              )
+            }
+            options={[
+              {
+                label: t("property.mode.appreciationRate"),
+                value: "appreciation-rate",
+              },
+              { label: t("property.mode.exitPrice"), value: "exit-price" },
+            ]}
+            value={values.exitValueMode}
+          />
+
+          {values.exitValueMode === "appreciation-rate" ? (
+            <CalculatorField
+              errorMessage={errors.annualAppreciationRate}
+              helperText={t("property.field.annualAppreciationRate.helper")}
+              inputId="annualAppreciationRate"
+              label={t("property.field.annualAppreciationRate.label")}
+            >
+              <NumericInput
+                id="annualAppreciationRate"
+                name="annualAppreciationRate"
+                suffix={t("common.unit.percent")}
+                min="0"
+                step="0.1"
+                hasError={Boolean(errors.annualAppreciationRate)}
+                value={values.annualAppreciationRate}
+                onValueChange={(next) =>
+                  handleValueChange("annualAppreciationRate", next)
+                }
+              />
+            </CalculatorField>
+          ) : (
+            <CalculatorField
+              errorMessage={errors.expectedExitPrice}
+              helperText={t("property.field.expectedExitPrice.helper")}
+              inputId="expectedExitPrice"
+              label={t("property.field.expectedExitPrice.label")}
+            >
+              <NumericInput
+                id="expectedExitPrice"
+                name="expectedExitPrice"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="1000"
+                hasError={Boolean(errors.expectedExitPrice)}
+                value={values.expectedExitPrice}
+                onValueChange={(next) =>
+                  handleValueChange("expectedExitPrice", next)
+                }
+              />
+            </CalculatorField>
           )}
 
-        <SegmentedControl
-          label={t("property.field.exitValue")}
-          onValueChange={(next) =>
-            handleValueChange(
-              "exitValueMode",
-              next as typeof values.exitValueMode,
-            )
-          }
-          options={[
-            {
-              label: t("property.mode.appreciationRate"),
-              value: "appreciation-rate",
-            },
-            { label: t("property.mode.exitPrice"), value: "exit-price" },
-          ]}
-          value={values.exitValueMode}
-        />
-          <div className="mt-3">
-            {values.exitValueMode === "appreciation-rate" ? (
-              <CalculatorField
-                errorMessage={errors.annualAppreciationRate}
-                helperText={t("property.field.annualAppreciationRate.helper")}
-                inputId="annualAppreciationRate"
-                label={t("property.field.annualAppreciationRate.label")}
-              >
-                <NumericInput
-                  id="annualAppreciationRate"
-                  name="annualAppreciationRate"
-                  min="0"
-                  step="0.1"
-                  value={values.annualAppreciationRate}
-                  onValueChange={(next) =>
-                    handleValueChange("annualAppreciationRate", next)
-                  }
-                  className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-                />
-              </CalculatorField>
-            ) : (
-              <CalculatorField
-                errorMessage={errors.expectedExitPrice}
-                helperText={t("property.field.expectedExitPrice.helper")}
-                inputId="expectedExitPrice"
-                label={t("property.field.expectedExitPrice.label")}
-              >
-                <NumericInput
-                  id="expectedExitPrice"
-                  name="expectedExitPrice"
-                  min="0"
-                  step="1000"
-                  value={values.expectedExitPrice}
-                  onValueChange={(next) =>
-                    handleValueChange("expectedExitPrice", next)
-                  }
-                  className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-                />
-              </CalculatorField>
-            )}
-          </div>
-
-        <fieldset className="min-w-0">
-          <legend className="text-(--foreground) text-sm font-semibold">
-            {t("property.field.reitComparison")}
-          </legend>
-          <div className="mt-3 grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={errors.reitInitialCapital}
               helperText={t("property.field.reitInitialCapital.helper")}
@@ -680,13 +775,15 @@ export function PropertyInvestmentCalculator() {
               <NumericInput
                 id="reitInitialCapital"
                 name="reitInitialCapital"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="1000"
+                hasError={Boolean(errors.reitInitialCapital)}
                 value={values.reitInitialCapital}
                 onValueChange={(next) =>
                   handleValueChange("reitInitialCapital", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
               />
             </CalculatorField>
 
@@ -699,298 +796,312 @@ export function PropertyInvestmentCalculator() {
               <NumericInput
                 id="reitAnnualReturnRate"
                 name="reitAnnualReturnRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(errors.reitAnnualReturnRate)}
                 value={values.reitAnnualReturnRate}
                 onValueChange={(next) =>
                   handleValueChange("reitAnnualReturnRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "5%", value: 5 },
+                  { label: "6%", value: 6 },
+                  { label: "7%", value: 7 },
+                ]}
               />
             </CalculatorField>
           </div>
-        </fieldset>
-
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-          >
-            {t("property.button.compare")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("common.reset")}
-          </Button>
-        </div>
+        </FormSection>
       </form>
 
       <div className="grid min-w-0 gap-5">
-        {comparison ? (
+        {comparison && leader ? (
           <>
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("property.overview.heading")}
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <MetricCard
-              label={t("property.metric.totalLoan.term")}
-              value={formatCurrency(comparison.property.loanPrincipal)}
-            />
-            <MetricCard
-              label={t("property.overview.monthlyInstalment")}
-              value={formatCurrency(comparison.property.monthlyInstalment)}
-            />
-            <MetricCard
-              label={t("property.overview.projectedExitValue")}
-              value={formatCurrency(comparison.property.exitValue)}
-            />
-            <MetricCard
-              label={t("property.overview.remainingLoanBalance")}
-              value={formatCurrency(comparison.property.remainingLoanBalance)}
-            />
-            <MetricCard
-              label={t("property.metric.equityAtSale.term")}
-              value={formatCurrency(comparison.property.equityAtSale)}
-            />
-            <MetricCard
-              label={t("property.overview.cumulativeNetRentalCashFlow")}
-              value={formatCurrency(
-                comparison.property.cumulativeNetRentalCashFlow,
+            <HeroMetricCard
+              tone="positive"
+              eyebrow={t("property.hero.winnerTitle").replace(
+                "{years}",
+                String(values.holdingPeriodYears),
               )}
+              label={t(strategyLabelKeys[leader.strategyId])}
+              value={formatCurrency(leader.netReturn)}
+              badge="#1"
+              subtitle={
+                leadGap > 0
+                  ? t("property.hero.aheadBy").replace(
+                      "{amount}",
+                      formatCurrency(leadGap),
+                    )
+                  : undefined
+              }
+              highlights={[
+                {
+                  label: t("property.overview.monthlyInstalment"),
+                  value: formatCurrency(comparison.property.monthlyInstalment),
+                },
+                {
+                  label: t("property.metric.equityAtSale.term"),
+                  value: formatCurrency(comparison.property.equityAtSale),
+                },
+              ]}
             />
-            <MetricCard
-              label={t("property.metric.cumulativeUserCashOutflow.term")}
-              value={formatCurrency(
-                comparison.property.cumulativeUserCashOutflow,
-              )}
-            />
-          </div>
-          <p className="text-muted-foreground mt-5 text-sm leading-6">
-            {t("property.overview.basis")
-              .replace(
-                "{rate}",
-                formatPercentage(submittedValues.annualFinancingRate),
-              )
-              .replace(
-                "{holding}",
-                String(submittedValues.holdingPeriodYears),
-              )
-              .replace(
-                "{tenure}",
-                String(submittedValues.financingTenureYears),
-              )}
-          </p>
-        </section>
 
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("property.reit.heading")}
-          </p>
-          <p className="text-muted-foreground mt-2 text-sm leading-6">
-            {t("property.reit.intro")}
-          </p>
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            {REIT_STRATEGY_ORDER.map((strategyId) => {
-              const strategySummary = comparison.reitStrategies[strategyId];
+            <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  {t("property.ranking.heading")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("property.ranking.description")}
+                </p>
+              </div>
 
-              return (
-                <div
-                  key={strategyId}
-                  className="rounded-2xl border border-border bg-card p-5"
-                >
-                  <p className="text-(--foreground) text-sm font-semibold">
-                    {t(strategyLabelKeys[strategyId])}
-                  </p>
-                  <div className="mt-4 grid gap-3">
-                    <MetricCard
-                      label={t("property.reit.monthlyContribution")}
-                      value={formatCurrency(
-                        strategySummary.monthlyContribution,
-                      )}
-                    />
-                    <MetricCard
-                      label={t("property.reit.finalValue")}
-                      value={formatCurrency(strategySummary.finalValue)}
-                    />
-                    <MetricCard
-                      label={t("property.metric.netReturn.term")}
-                      value={formatCurrency(strategySummary.netReturn)}
-                    />
-                  </div>
+              <ComparisonBarChart
+                title={t("property.chart.comparisonTitle")}
+                items={ranked.map((item, index) => ({
+                  id: item.strategyId,
+                  label: t(strategyLabelKeys[item.strategyId]),
+                  value: item.netReturn,
+                  formattedValue: formatCurrency(item.netReturn),
+                  rank: index + 1,
+                  isLeader: index === 0,
+                }))}
+              />
+
+              {comparison.property.yearlyProjection.length >= 2 ? (
+                <div className="border-t border-border/70 pt-5">
+                  <TrendLineChart
+                    title={t("property.chart.trajectoryTitle")}
+                    labels={comparison.property.yearlyProjection.map((row) =>
+                      t("period.year").replace("{n}", String(row.year)),
+                    )}
+                    series={[
+                      {
+                        id: "reit-instalment",
+                        label: t(strategyLabelKeys["instalment-matched"]),
+                        color: "chart-1",
+                        values: comparison.reitStrategies[
+                          "instalment-matched"
+                        ].yearlyProjection.map((row) => row.reitValue),
+                      },
+                      {
+                        id: "reit-costs",
+                        label: t(
+                          strategyLabelKeys["instalment-and-costs-matched"],
+                        ),
+                        color: "chart-3",
+                        values: comparison.reitStrategies[
+                          "instalment-and-costs-matched"
+                        ].yearlyProjection.map((row) => row.reitValue),
+                      },
+                      {
+                        id: "loan-balance",
+                        label: t("property.chart.loanBalance"),
+                        color: "chart-4",
+                        values: comparison.property.yearlyProjection.map(
+                          (row) => row.loanBalance,
+                        ),
+                        dashed: true,
+                      },
+                    ]}
+                  />
                 </div>
-              );
-            })}
-          </div>
-          <p className="text-muted-foreground mt-5 text-sm leading-6">
-            {t("property.reit.basis")
-              .replace(
-                "{capital}",
-                formatCurrency(submittedValues.reitInitialCapital),
-              )
-              .replace(
-                "{rate}",
-                formatPercentage(submittedValues.reitAnnualReturnRate),
-              )}
-          </p>
-        </section>
+              ) : null}
+            </section>
 
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("property.ranking.heading")}
-          </p>
-          <p className="text-muted-foreground mt-2 text-sm leading-6">
-            {t("property.ranking.description")}
-          </p>
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[420px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="text-muted-foreground text-xs uppercase tracking-[0.14em]">
-                  <th className="pb-3 pr-4 font-semibold">
-                    {t("property.ranking.rank")}
-                  </th>
-                  <th className="pb-3 pr-4 font-semibold">
-                    {t("property.ranking.strategy")}
-                  </th>
-                  <th className="pb-3 font-semibold">
-                    {t("property.ranking.netReturn")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {getRankedStrategies(comparison).map(
-                  ({ strategyId, netReturn }, index) => {
-                    const rank = index + 1;
-                  const isTopRank = rank === 1;
+            <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                {t("property.overview.heading")}
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <MetricCard
+                  label={t("property.metric.totalLoan.term")}
+                  value={formatCurrency(comparison.property.loanPrincipal)}
+                />
+                <MetricCard
+                  label={t("property.overview.monthlyInstalment")}
+                  value={formatCurrency(comparison.property.monthlyInstalment)}
+                />
+                <MetricCard
+                  label={t("property.overview.projectedExitValue")}
+                  value={formatCurrency(comparison.property.exitValue)}
+                />
+                <MetricCard
+                  label={t("property.overview.remainingLoanBalance")}
+                  value={formatCurrency(
+                    comparison.property.remainingLoanBalance,
+                  )}
+                />
+                <MetricCard
+                  label={t("property.metric.equityAtSale.term")}
+                  value={formatCurrency(comparison.property.equityAtSale)}
+                  tone="accent"
+                />
+                <MetricCard
+                  label={t("property.overview.cumulativeNetRentalCashFlow")}
+                  value={formatCurrency(
+                    comparison.property.cumulativeNetRentalCashFlow,
+                  )}
+                  tone={
+                    comparison.property.cumulativeNetRentalCashFlow < 0
+                      ? "negative"
+                      : "positive"
+                  }
+                />
+                <MetricCard
+                  label={t("property.metric.cumulativeUserCashOutflow.term")}
+                  value={formatCurrency(
+                    comparison.property.cumulativeUserCashOutflow,
+                  )}
+                />
+                <MetricCard
+                  label={t("property.metric.netReturn.term")}
+                  value={formatCurrency(comparison.property.netReturn)}
+                  tone={
+                    comparison.property.netReturn < 0 ? "negative" : "positive"
+                  }
+                />
+              </div>
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                {t("property.overview.basis")
+                  .replace(
+                    "{rate}",
+                    formatPercentage(values.annualFinancingRate),
+                  )
+                  .replace("{holding}", String(values.holdingPeriodYears))
+                  .replace("{tenure}", String(values.financingTenureYears))}
+              </p>
+            </section>
+
+            <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                {t("property.reit.heading")}
+              </p>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {t("property.reit.intro")}
+              </p>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {REIT_STRATEGY_ORDER.map((strategyId) => {
+                  const strategySummary =
+                    comparison.reitStrategies[strategyId];
 
                   return (
-                    <tr
+                    <div
                       key={strategyId}
-                      className={
-                        isTopRank
-                          ? "bg-accent"
-                          : "border-t border-border"
-                      }
+                      className="rounded-2xl border border-border/80 bg-surface-subtle/60 p-4"
                     >
-                      <td className="py-3 pr-4">
-                        <span
-                          className={
-                            isTopRank
-                              ? "bg-primary rounded-full px-3 py-1 text-xs font-semibold text-primary-foreground"
-                              : "text-(--foreground) rounded-full border border-border px-3 py-1 text-xs font-semibold"
-                          }
-                        >
-                          #{rank}
-                        </span>
-                      </td>
-                      <td className="text-(--foreground) py-3 pr-4 font-semibold">
+                      <p className="text-sm font-semibold text-foreground">
                         {t(strategyLabelKeys[strategyId])}
-                      </td>
-                      <td className="text-(--foreground) py-3 font-semibold">
-                        {formatCurrency(netReturn)}
-                      </td>
-                    </tr>
-                    );
-                  },
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-                {t("property.projection.heading")}
+                      </p>
+                      <dl className="mt-3 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-muted-foreground">
+                            {t("property.reit.monthlyContribution")}
+                          </dt>
+                          <dd className="font-semibold tabular-nums text-foreground">
+                            {formatCurrency(
+                              strategySummary.monthlyContribution,
+                            )}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-muted-foreground">
+                            {t("property.reit.finalValue")}
+                          </dt>
+                          <dd className="font-semibold tabular-nums text-foreground">
+                            {formatCurrency(strategySummary.finalValue)}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
+                          <dt className="font-medium text-foreground">
+                            {t("property.metric.netReturn.term")}
+                          </dt>
+                          <dd className="text-sm font-semibold tabular-nums text-success-foreground">
+                            {formatCurrency(strategySummary.netReturn)}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                {t("property.reit.basis")
+                  .replace("{capital}", formatCurrency(values.reitInitialCapital))
+                  .replace(
+                    "{rate}",
+                    formatPercentage(values.reitAnnualReturnRate),
+                  )}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold">
-                {t("property.projection.range").replace(
-                  "{n}",
-                  String(comparison.property.yearlyProjection.length),
-                )}
-              </h2>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-expanded={isTableOpen}
-              aria-label={
+            </section>
+
+            <ProjectionTableSection
+              eyebrow={t("property.projection.heading")}
+              heading={t("property.projection.range").replace(
+                "{n}",
+                String(comparison.property.yearlyProjection.length),
+              )}
+              isOpen={isTableOpen}
+              onToggle={() => setIsTableOpen((prev) => !prev)}
+              toggleAriaLabel={
                 isTableOpen
                   ? t("common.hideYearlyProjection")
                   : t("common.showYearlyProjection")
               }
-              onClick={() => setIsTableOpen((prev) => !prev)}
-              className="rounded-full border border-border text-muted-foreground hover:bg-card hover:text-(--foreground)"
             >
-              <svg
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                aria-hidden="true"
-                className={`h-4 w-4 transition-transform duration-200 ${
-                  isTableOpen ? "rotate-180" : "rotate-0"
-                }`}
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </Button>
-          </div>
-          {isTableOpen ? (
-            <div className="mt-5 overflow-x-auto">
-              <table className="min-w-full border-separate border-spacing-y-2 text-left text-sm">
-                <thead>
-                  <tr className="text-muted-foreground">
-                    <th className="pb-2 pr-4 font-medium">
-                      {t("property.table.year")}
-                    </th>
-                    <th className="pb-2 pr-4 font-medium">
+              <table className="min-w-full border-collapse text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm">
+                  <tr className="border-b border-border text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    <th className="px-4 py-3">{t("property.table.year")}</th>
+                    <th className="px-4 py-3 text-right">
                       {t("property.table.loanBalance")}
                     </th>
-                    <th className="pb-2 pr-4 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("property.table.netRentalCashFlow")}
                     </th>
-                    <th className="pb-2 pr-4 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("property.table.cumulativeNetCashFlow")}
                     </th>
-                    <th className="pb-2 pr-4 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("property.table.reitInstalment")}
                     </th>
-                    <th className="pb-2 font-medium">
+                    <th className="px-4 py-3 text-right">
                       {t("property.table.reitInstalmentAndCosts")}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-border/70">
                   {comparison.property.yearlyProjection.map((row) => (
-                    <tr key={row.year} className="bg-card rounded-2xl">
-                      <td className="rounded-l-2xl px-4 py-3 whitespace-nowrap">
+                    <tr
+                      key={row.year}
+                      className="bg-card/80 transition-colors hover:bg-surface-subtle/60"
+                    >
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">
                         {t("period.year").replace("{n}", String(row.year))}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                         {formatCurrency(row.loanBalance)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td
+                        className={`px-4 py-2.5 text-right tabular-nums ${
+                          row.netRentalCashFlow < 0
+                            ? "text-destructive-soft-foreground"
+                            : "text-success-foreground"
+                        }`}
+                      >
                         {formatCurrency(row.netRentalCashFlow)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                         {formatCurrency(row.cumulativeNetRentalCashFlow)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                         {formatCurrency(
                           comparison.reitStrategies["instalment-matched"]
                             .yearlyProjection[row.year - 1]?.reitValue ?? 0,
                         )}
                       </td>
-                      <td className="rounded-r-2xl px-4 py-3">
+                      <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                         {formatCurrency(
                           comparison.reitStrategies[
                             "instalment-and-costs-matched"
@@ -1001,95 +1112,14 @@ export function PropertyInvestmentCalculator() {
                   ))}
                 </tbody>
               </table>
-            </div>
-          ) : null}
-        </section>
+            </ProjectionTableSection>
 
-        <MetricGlossary />
+            <MetricGlossary entries={metricDefinitionKeys} />
           </>
         ) : (
-          <ResultsEmptyState />
+          <ResultsInvalidState />
         )}
       </div>
     </div>
   );
 }
-
-const REIT_STRATEGY_ORDER: readonly Exclude<
-  PropertyInvestmentStrategyId,
-  "property"
->[] = ["instalment-matched", "instalment-and-costs-matched"];
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="text-primary cursor-pointer text-sm font-medium uppercase tracking-[0.2em]">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-(--foreground) text-sm font-semibold">
-                {t(termKey)}
-              </dt>
-              <dd className="text-muted-foreground mt-1 text-sm leading-6">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="bg-card min-w-0 rounded-3xl border border-border p-4">
-      <p className="text-muted-foreground text-sm leading-5">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
-    </div>
-  );
-}
-

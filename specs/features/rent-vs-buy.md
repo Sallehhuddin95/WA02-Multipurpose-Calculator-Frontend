@@ -97,8 +97,9 @@ Derived values (not user-entered):
 
 ### Loan and Ownership Cost Model
 
-- Loan principal is `homePrice * (1 - downPaymentPercent / 100)`.
-- The down payment percent sizes the loan only. The down payment cash itself is excluded from all costs because one-off costs are out of scope.
+- Down payment amount is `homePrice * (downPaymentPercent / 100)`.
+- Loan principal is `homePrice - downPaymentAmount`.
+- Other one-off acquisition costs (legal fees, stamp duty, agent fees) remain out of scope, while the down payment capital itself is treated symmetrically between both paths so the buyer does not receive an uncounted Day-1 equity head start.
 - The loan uses a standard reducing-balance amortizing monthly model via `buildAmortizationSchedule`, with monthly rate equal to the annual rate divided by 12 and interest paid first, principal second.
 - Scheduled monthly instalment is `amortization.monthlyInstalment`.
 - Monthly-equivalent ownership costs are:
@@ -126,9 +127,9 @@ Derived values (not user-entered):
 
   `renterMonthlyInvestment = max(buyMonthlyBudget - monthlyRent, 0)`
 
-- The portfolio projects via `projectMonthlyContributionGrowth` with zero initial capital:
+- The portfolio starts with `initialCapital = downPaymentAmount` (the same upfront cash the buyer puts into the home) and projects via `projectMonthlyContributionGrowth`:
 
-  `projectMonthlyContributionGrowth({ initialCapital: 0, monthlyContribution: renterMonthlyInvestment, annualReturnRate: renterAnnualReturn, totalMonths: horizonYears * 12 })`
+  `projectMonthlyContributionGrowth({ initialCapital: downPaymentAmount, monthlyContribution: renterMonthlyInvestment, annualReturnRate: renterAnnualReturn, totalMonths: horizonYears * 12 })`
 
 - Growth uses monthly compounding, and contributions are added at the end of each month (interest accrues first, then the contribution is added), matching the helper's convention.
 - Renter portfolio value at year N is `growthPoints[N * 12 - 1].balance`.

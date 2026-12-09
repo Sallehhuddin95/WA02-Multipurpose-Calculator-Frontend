@@ -28,7 +28,14 @@ export function projectCompoundGrowth({
   const periodsPerYear = periodsPerYearByFrequency[compoundingFrequency];
   const totalPeriods = Math.floor(durationYears * periodsPerYear);
   const periodicRate = annualRate / 100 / periodsPerYear;
-  const monthlyRate = annualRate / 100 / 12;
+  const contributionMonthsPerPeriod = 12 / periodsPerYear;
+  // Equivalent monthly rate that reproduces `(1 + periodicRate)` over one
+  // compounding period, so balances are never double-compounded when monthly
+  // contributions are enabled.
+  const effectiveMonthlyRate =
+    periodicRate === 0
+      ? 0
+      : (1 + periodicRate) ** (1 / contributionMonthsPerPeriod) - 1;
 
   let currentBalance = startingPrincipal;
   let totalContributions = startingPrincipal;
@@ -52,20 +59,18 @@ export function projectCompoundGrowth({
   }
 
   for (let period = 1; period <= totalPeriods; period += 1) {
-    currentBalance *= 1 + periodicRate;
-
-    const contributionMonthsPerPeriod = 12 / periodsPerYear;
-
     if (monthlyContribution > 0) {
       for (
         let contributionIndex = 0;
         contributionIndex < contributionMonthsPerPeriod;
         contributionIndex += 1
       ) {
-        currentBalance *= 1 + monthlyRate;
+        currentBalance *= 1 + effectiveMonthlyRate;
         currentBalance += monthlyContribution;
         totalContributions += monthlyContribution;
       }
+    } else {
+      currentBalance *= 1 + periodicRate;
     }
 
     projection.push({

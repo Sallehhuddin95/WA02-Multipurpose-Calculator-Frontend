@@ -10,22 +10,30 @@ describe("PropertyInvestmentCalculator", () => {
     localStorage.clear();
   });
 
-  it("shows an empty results panel before calculating and the overviews after", async () => {
-    const user = userEvent.setup();
-
+  it("shows live property, REIT, and ranking overviews immediately on load", () => {
     render(<PropertyInvestmentCalculator />);
-
-    expect(screen.getByText(/no results yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/property overview/i)).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: /compare property and reit/i }),
-    );
 
     expect(screen.getByText(/property overview/i)).toBeInTheDocument();
     expect(screen.getByText(/reit overview/i)).toBeInTheDocument();
     expect(screen.getByText(/strategy ranking/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/purchase price/i)).toBeInTheDocument();
+  });
+
+  it("keeps detailed ownership expenses collapsed by default and expands on click", async () => {
+    const user = userEvent.setup();
+    render(<PropertyInvestmentCalculator />);
+
+    expect(
+      screen.queryByLabelText(/maintenance allowance \(monthly\)/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /property expenses/i }),
+    );
+
+    expect(
+      screen.getByLabelText(/maintenance allowance \(monthly\)/i),
+    ).toBeInTheDocument();
   });
 
   it("switches to the loan-principal input mode and shows the loan principal field", async () => {
@@ -57,10 +65,6 @@ describe("PropertyInvestmentCalculator", () => {
 
     render(<PropertyInvestmentCalculator />);
 
-    await user.click(
-      screen.getByRole("button", { name: /compare property and reit/i }),
-    );
-
     const yearlyProjectionSection = screen
       .getByText(/yearly projection/i)
       .closest("section") as HTMLElement;
@@ -83,9 +87,7 @@ describe("PropertyInvestmentCalculator", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows validation guidance when down payment exceeds purchase price", async () => {
-    const user = userEvent.setup();
-
+  it("shows validation guidance live when down payment exceeds purchase price", async () => {
     render(<PropertyInvestmentCalculator />);
 
     fireEvent.change(screen.getByLabelText(/purchase price/i), {
@@ -95,27 +97,18 @@ describe("PropertyInvestmentCalculator", () => {
       target: { value: "350000" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /compare property and reit/i }),
-    );
-
     expect(
       await screen.findByText(/down payment cannot exceed purchase price/i),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/property overview/i)).not.toBeInTheDocument();
   });
 
-  it("shows validation guidance when holding period exceeds financing tenure", async () => {
-    const user = userEvent.setup();
-
+  it("shows validation guidance live when holding period exceeds financing tenure", async () => {
     render(<PropertyInvestmentCalculator />);
 
     fireEvent.change(screen.getByLabelText(/holding period/i), {
       target: { value: "40" },
     });
-
-    await user.click(
-      screen.getByRole("button", { name: /compare property and reit/i }),
-    );
 
     expect(
       await screen.findByText(
@@ -148,18 +141,12 @@ describe("PropertyInvestmentCalculator", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("accepts a zero REIT initial capital without validation error", async () => {
-    const user = userEvent.setup();
-
+  it("accepts a zero REIT initial capital without validation error", () => {
     render(<PropertyInvestmentCalculator />);
 
     fireEvent.change(screen.getByLabelText(/reit initial capital/i), {
       target: { value: "0" },
     });
-
-    await user.click(
-      screen.getByRole("button", { name: /compare property and reit/i }),
-    );
 
     expect(
       screen.queryByText(/reit initial capital cannot be negative/i),

@@ -12,41 +12,22 @@ describe("AsbFinancingCalculator persistence", () => {
     localStorage.clear();
   });
 
-  it("restores entered values and recomputed results after a refresh", async () => {
-    const user = userEvent.setup();
+  it("restores entered values and live recomputed results after a refresh", async () => {
     const { unmount } = render(<AsbFinancingCalculator />);
 
     fireEvent.change(screen.getByLabelText(/financing principal/i), {
       target: { value: "120000" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /compare strategies/i }),
-    );
-
-    unmount();
-
-    render(<AsbFinancingCalculator />);
-
-    expect(await screen.findByDisplayValue("120000")).toBeInTheDocument();
     expect(
       screen.getByText(/scheduled monthly instalment/i).nextElementSibling,
     ).toHaveTextContent(/1,272\.79/);
-  });
-
-  it("shows recomputed results after a refresh when stored values exist", async () => {
-    const { unmount } = render(<AsbFinancingCalculator />);
-
-    // Values persist on every change, even without pressing Calculate.
-    fireEvent.change(screen.getByLabelText(/financing principal/i), {
-      target: { value: "120000" },
-    });
 
     unmount();
 
     render(<AsbFinancingCalculator />);
 
-    expect(await screen.findByDisplayValue("120000")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("120,000")).toBeInTheDocument();
     expect(
       screen.getByText(/scheduled monthly instalment/i).nextElementSibling,
     ).toHaveTextContent(/1,272\.79/);
@@ -59,19 +40,16 @@ describe("AsbFinancingCalculator persistence", () => {
     fireEvent.change(screen.getByLabelText(/financing principal/i), {
       target: { value: "120000" },
     });
-    await user.click(
-      screen.getByRole("button", { name: /compare strategies/i }),
-    );
     await user.click(screen.getByRole("button", { name: /reset inputs/i }));
 
-    expect(screen.getByLabelText(/financing principal/i)).toHaveValue(50000);
+    expect(screen.getByLabelText(/financing principal/i)).toHaveValue("50,000");
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     unmount();
 
     render(<AsbFinancingCalculator />);
 
-    expect(await screen.findByDisplayValue("50000")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("50,000")).toBeInTheDocument();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
@@ -80,7 +58,7 @@ describe("AsbFinancingCalculator persistence", () => {
 
     render(<AsbFinancingCalculator />);
 
-    expect(screen.getByLabelText(/financing principal/i)).toHaveValue(50000);
+    expect(screen.getByLabelText(/financing principal/i)).toHaveValue("50,000");
 
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -102,7 +80,7 @@ describe("AsbFinancingCalculator persistence", () => {
 
     render(<AsbFinancingCalculator />);
 
-    expect(screen.getByLabelText(/analysis horizon/i)).toHaveValue(10);
+    expect(screen.getByLabelText(/analysis horizon/i)).toHaveValue("10");
 
     await waitFor(() => {
       expect(localStorage.getItem(STORAGE_KEY)).toBeNull();

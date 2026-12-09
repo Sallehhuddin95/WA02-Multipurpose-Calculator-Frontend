@@ -31,10 +31,7 @@ export function createCarLoanFormSchema(t: Translator) {
         .int(t("carLoan.error.tenureYears.int"))
         .min(1, t("carLoan.error.tenureYears.min")),
       earlySettlementEnabled: z.boolean(),
-      earlySettlementMonth: z.coerce
-        .number()
-        .int(t("carLoan.error.earlySettlementMonth.int"))
-        .min(1, t("carLoan.error.earlySettlementMonth.min")),
+      earlySettlementMonth: z.coerce.number(),
     })
     .superRefine((values, context) => {
       const totalMonths = values.tenureYears * 12;
@@ -68,15 +65,26 @@ export function createCarLoanFormSchema(t: Translator) {
         });
       }
 
-      if (
-        values.earlySettlementEnabled &&
-        values.earlySettlementMonth > totalMonths
-      ) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: t("carLoan.error.earlySettlementMonth.exceeds"),
-          path: ["earlySettlementMonth"],
-        });
+      if (values.earlySettlementEnabled) {
+        if (!Number.isInteger(values.earlySettlementMonth)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("carLoan.error.earlySettlementMonth.int"),
+            path: ["earlySettlementMonth"],
+          });
+        } else if (values.earlySettlementMonth < 1) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("carLoan.error.earlySettlementMonth.min"),
+            path: ["earlySettlementMonth"],
+          });
+        } else if (values.earlySettlementMonth > totalMonths) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: t("carLoan.error.earlySettlementMonth.exceeds"),
+            path: ["earlySettlementMonth"],
+          });
+        }
       }
     });
 }

@@ -55,22 +55,28 @@ function simulateCompoundingStrategy({
       asbBalance,
       dividendCredited,
       sideInvestmentValue: 0,
+      unspentDividendReserve: 0,
       cumulativeUserCashOutflow,
       remainingLoanBalance,
     });
   }
 
   const finalRow = yearlyProjection.at(-1)!;
+  const totalCashCommitted = finalRow.cumulativeUserCashOutflow;
+  const netPosition = finalRow.asbBalance - finalRow.remainingLoanBalance;
 
   return {
     finalAsbValue: finalRow.asbBalance,
     cumulativeDividends,
     finalSideInvestmentValue: 0,
+    unspentDividendReserve: 0,
     cumulativeSideInvestmentContributions: 0,
     cumulativeUserCashOutflow: finalRow.cumulativeUserCashOutflow,
+    totalCashCommitted,
     remainingLoanBalance: finalRow.remainingLoanBalance,
     surrenderValue: financingPrincipal - finalRow.remainingLoanBalance,
-    netPosition: finalRow.asbBalance - finalRow.remainingLoanBalance,
+    netPosition,
+    netProfit: netPosition - totalCashCommitted,
     yearlyProjection,
   };
 }
@@ -88,6 +94,13 @@ function simulateDividendOffsetStrategy({
   amortizationSchedule,
 }: DividendOffsetStrategyParams): AsbStrategySummary {
   const asbBalance = financingPrincipal;
+  // Effective monthly rate equivalent to the annual side-investment rate so
+  // monthly deposits earn time-weighted growth on an apples-to-apples annual basis.
+  const monthlySideRate =
+    sideInvestmentReturnRate === 0
+      ? 0
+      : (1 + sideInvestmentReturnRate) ** (1 / 12) - 1;
+
   let reserve = 0;
   let sideInvestmentBalance = 0;
   let cumulativeDividends = 0;
@@ -97,27 +110,19 @@ function simulateDividendOffsetStrategy({
 
   for (let year = 1; year <= analysisHorizonYears; year += 1) {
     for (let monthInYear = 1; monthInYear <= 12; monthInYear += 1) {
-      if (reserve >= monthlyInstalment) {
-        reserve -= monthlyInstalment;
-        sideInvestmentBalance += monthlyInstalment;
-        cumulativeSideInvestmentContributions += monthlyInstalment;
-      } else {
-        const amountCoveredByReserve = reserve;
-        const outOfPocket = monthlyInstalment - amountCoveredByReserve;
-        reserve = 0;
-        cumulativeUserCashOutflow += outOfPocket;
-        sideInvestmentBalance += amountCoveredByReserve;
-        cumulativeSideInvestmentContributions += amountCoveredByReserve;
-      }
+      sideInvestmentBalance *= 1 + monthlySideRate;
+
+      const amountCoveredByReserve = Math.min(reserve, monthlyInstalment);
+      const outOfPocket = monthlyInstalment - amountCoveredByReserve;
+      reserve -= amountCoveredByReserve;
+      cumulativeUserCashOutflow += outOfPocket;
+      sideInvestmentBalance += amountCoveredByReserve;
+      cumulativeSideInvestmentContributions += amountCoveredByReserve;
     }
 
     const dividendCredited = asbBalance * dividendRate;
     reserve += dividendCredited;
     cumulativeDividends += dividendCredited;
-
-    const sideInvestmentGrowth =
-      sideInvestmentBalance * sideInvestmentReturnRate;
-    sideInvestmentBalance += sideInvestmentGrowth;
 
     const monthsElapsed = year * 12;
     const remainingLoanBalance = getRemainingLoanBalanceAtMonth(
@@ -130,25 +135,34 @@ function simulateDividendOffsetStrategy({
       asbBalance,
       dividendCredited,
       sideInvestmentValue: sideInvestmentBalance,
+      unspentDividendReserve: reserve,
       cumulativeUserCashOutflow,
       remainingLoanBalance,
     });
   }
 
   const finalRow = yearlyProjection.at(-1)!;
+  const totalCashCommitted = monthlyInstalment * analysisHorizonYears * 12;
+  // Include any unspent dividend reserve (including the final year's dividend)
+  // so earned dividends are never lost at the end of the analysis horizon.
+  const netPosition =
+    finalRow.asbBalance +
+    finalRow.sideInvestmentValue +
+    finalRow.unspentDividendReserve -
+    finalRow.remainingLoanBalance;
 
   return {
     finalAsbValue: finalRow.asbBalance,
     cumulativeDividends,
     finalSideInvestmentValue: finalRow.sideInvestmentValue,
+    unspentDividendReserve: finalRow.unspentDividendReserve,
     cumulativeSideInvestmentContributions,
     cumulativeUserCashOutflow: finalRow.cumulativeUserCashOutflow,
+    totalCashCommitted,
     remainingLoanBalance: finalRow.remainingLoanBalance,
     surrenderValue: financingPrincipal - finalRow.remainingLoanBalance,
-    netPosition:
-      finalRow.asbBalance +
-      finalRow.sideInvestmentValue -
-      finalRow.remainingLoanBalance,
+    netPosition,
+    netProfit: netPosition - totalCashCommitted,
     yearlyProjection,
   };
 }
@@ -170,12 +184,14 @@ function simulateDirectContributionStrategy({
   const yearlyProjection: AsbStrategyYearlyRow[] = [];
 
   for (let year = 1; year <= analysisHorizonYears; year += 1) {
+    // ASNB monthly minimum balance average for end-of-month contributions:
+    // opening balance sits all 12 months, while 12 monthly deposits average 5.5 months.
+    const averageMonthlyBalance = asbBalance + 5.5 * monthlyInstalment;
+    const dividendCredited = averageMonthlyBalance * dividendRate;
     const yearlyContribution = monthlyInstalment * 12;
-    asbBalance += yearlyContribution;
-    cumulativeUserCashOutflow += yearlyContribution;
 
-    const dividendCredited = asbBalance * dividendRate;
-    asbBalance += dividendCredited;
+    asbBalance += yearlyContribution + dividendCredited;
+    cumulativeUserCashOutflow += yearlyContribution;
     cumulativeDividends += dividendCredited;
 
     yearlyProjection.push({
@@ -183,22 +199,27 @@ function simulateDirectContributionStrategy({
       asbBalance,
       dividendCredited,
       sideInvestmentValue: 0,
+      unspentDividendReserve: 0,
       cumulativeUserCashOutflow,
       remainingLoanBalance: 0,
     });
   }
 
   const finalRow = yearlyProjection.at(-1)!;
+  const totalCashCommitted = finalRow.cumulativeUserCashOutflow;
 
   return {
     finalAsbValue: finalRow.asbBalance,
     cumulativeDividends,
     finalSideInvestmentValue: 0,
+    unspentDividendReserve: 0,
     cumulativeSideInvestmentContributions: 0,
     cumulativeUserCashOutflow: finalRow.cumulativeUserCashOutflow,
+    totalCashCommitted,
     remainingLoanBalance: 0,
     surrenderValue: 0,
     netPosition: finalRow.asbBalance,
+    netProfit: finalRow.asbBalance - totalCashCommitted,
     yearlyProjection,
   };
 }

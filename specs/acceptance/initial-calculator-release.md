@@ -57,20 +57,20 @@ When route-level headings and the Header site name are rendered on supported bre
 Then heading text remains legible without clipped or malformed glyph combinations such as `f/fi`
 And heading rhythm remains readable without requiring zoom to interpret core page intent
 
-### Scenario: User sees consistent empty-state guidance before calculation
+### Scenario: User sees live results on load and clear invalid-input guidance
 
 Given the user opens any calculator page
-When required inputs have not yet been provided
-Then the result area stays empty
-And the page explains what inputs are still required before calculation can run
+When default or restored persisted values are valid
+Then the result area calculates and renders immediately without requiring a button press
+And when inputs are edited to valid values, results update live
 
 ### Scenario: User receives field-level validation feedback
 
 Given the user opens a calculator page
 When the user enters missing, negative, out-of-range, or otherwise invalid values defined by that feature spec
-Then the page blocks calculation
+Then the page blocks calculation immediately
 And the invalid fields show validation guidance near the relevant input
-And stale results for the invalid input set are not shown as current output
+And stale results for the invalid input set are hidden and replaced by an invalid-input notice
 
 ### Scenario: User can compare ASB strategies on one page
 

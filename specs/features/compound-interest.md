@@ -62,8 +62,9 @@ The initial release uses one explicit compound-growth model so results remain pr
 ### Recurring Contribution Model
 
 - Recurring contributions are optional.
-- When contributions are enabled, each contribution is added at the end of its contribution period in v1.
-- If contribution frequency differs from compounding frequency, the system must use a consistent period-based projection method rather than mixing formulas informally.
+- When contributions are enabled, each monthly contribution is added at the end of each month and grows at the effective monthly rate equivalent to the selected compounding frequency (`(1 + r / n)^(n / 12) - 1`).
+- Compounding is applied once per equivalent period; balances must never be compounded twice for the same time span.
+- When `monthlyContribution` is zero, the model reproduces `P * (1 + r / n)^(n * t)` exactly.
 - The result must reflect both principal growth and contribution-driven growth.
 
 ### Summary Metrics

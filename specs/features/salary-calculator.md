@@ -128,31 +128,28 @@ The initial release uses one explicit, deterministic salary-breakdown model so r
 
 ### SOCSO (PERKESO) Contribution Model
 
-- SOCSO contributions are determined by the worker's gross monthly salary band per the published PERKESO contribution schedule.
-- The Employment Injury Scheme contribution applies to all worker categories at all ages. Both an employee share and an employer share are read from the schedule for the applicable salary bracket.
-- The Invalidity Scheme contribution applies to Malaysian citizens and permanent residents under age 60. Both an employee share and an employer share are read from the schedule for the applicable salary bracket. No Invalidity Scheme contribution is calculated for workers aged 60 and above or for foreign workers of any age.
-- The employee SOCSO amount is the sum of the Employment Injury Scheme employee share and, where applicable, the Invalidity Scheme employee share.
-- The employer SOCSO amount is the sum of the Employment Injury Scheme employer share and, where applicable, the Invalidity Scheme employer share.
+- SOCSO contributions are determined by the worker's gross monthly salary band per the published PERKESO contribution schedule (RM 6,000 insured wage ceiling effective 1 October 2024).
+- For Malaysian citizens and permanent residents under age 60, First Category (Employment Injury + Invalidity) applies with both employee and employer shares.
+- For foreign workers (and workers aged 60 and above), Second Category (Employment Injury Scheme only) applies and is funded solely by the employer (RM 0 employee share).
 
 ### EIS (SIP) Contribution Model
 
 - EIS applies to Malaysian citizens and permanent residents under age 60 only.
 - EIS does not apply to foreign workers of any age or to workers aged 60 and above.
-- EIS is calculated on a capped salary of RM4,000. If gross monthly salary exceeds RM4,000, the contribution is calculated as if the salary were RM4,000.
+- EIS is calculated on a capped salary of RM 6,000 (effective 1 October 2024). If gross monthly salary exceeds RM 6,000, the contribution is calculated as if the salary were RM 6,000.
 - The employee EIS rate is 0.2% of the capped salary.
 - The employer EIS rate is 0.2% of the capped salary.
-- The employee EIS amount is `min(grossMonthlySalary, 4000) × 0.002`.
-- The employer EIS amount is `min(grossMonthlySalary, 4000) × 0.002`.
+- The employee EIS amount is `min(grossMonthlySalary, 6000) * 0.002`.
+- The employer EIS amount is `min(grossMonthlySalary, 6000) * 0.002`.
 
 ### PCB (MTD) Monthly Tax Deduction Model
 
-- PCB is calculated using the LHDN Monthly Tax Deduction schedule. The feature reads the schedule as a static data table containing income brackets and the corresponding formula or fixed deduction amount per bracket.
-- For PCB calculation, the chargeable monthly income is:
-  `grossMonthlySalary − allowableEpfRelief`
-  where `allowableEpfRelief` is the lesser of the actual employee EPF contribution for that month and RM4,000 / 12 (the monthly equivalent of the annual RM4,000 EPF relief cap, floored or rounded to the schedule's convention).
-- For Malaysian citizens and permanent residents: the chargeable income is matched against the progressive bracket table, and the monthly PCB amount is computed from the bracket's formula (typically `(chargeableIncome − bracketFloor) × bracketRate + cumulativeTaxAtFloor`).
-- For foreign workers: PCB is a flat 30% of the gross monthly salary. No EPF relief or progressive bracket applies. The chargeable-income and bracket logic is bypassed entirely.
-- PCB is computed per month independently; there is no cumulative year-to-date tracking in v1.
+- PCB for Malaysian citizens and permanent residents uses the LHDN YA 2023-2026 progressive resident income tax brackets on annualised chargeable income (single-status default):
+  `annualChargeableIncome = max(grossMonthlySalary * 12 - 9000 - min(employeeEpf * 12, 4000), 0)`
+  where RM 9,000 is the statutory individual relief and RM 4,000 is the annual EPF relief cap.
+- If `annualChargeableIncome <= 35,000`, the RM 400 individual tax rebate is subtracted from annual tax (clamped at zero).
+- Monthly PCB equals `annualTaxAfterRebate / 12`, with continuous gap-free bracket thresholds so no decimal income can fall between brackets.
+- For foreign workers: PCB is a flat 30% of the gross monthly salary. No individual relief, EPF relief, rebate, or progressive bracket applies.
 
 ### Lindung24 Optional Deduction Model
 

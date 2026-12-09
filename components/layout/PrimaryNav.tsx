@@ -23,7 +23,7 @@ export function PrimaryNav() {
     <>
       <nav
         aria-label={t("nav.ariaPrimary")}
-        className="hidden flex-wrap items-center gap-x-4 gap-y-1 md:flex"
+        className="hidden flex-wrap items-center gap-x-2 gap-y-1 md:flex"
       >
         {navigationItems.map((item, index) => {
           if (item.kind === "link") {
@@ -34,10 +34,10 @@ export function PrimaryNav() {
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`border-b-2 px-2 pb-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm ${
+                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   isActive
-                    ? "text-accent-foreground border-primary"
-                    : "text-(--foreground) border-transparent hover:text-accent-foreground"
+                    ? "border-primary bg-surface-tint text-accent-foreground font-semibold"
+                    : "border-transparent text-muted-foreground hover:bg-card hover:text-foreground"
                 }`}
               >
                 {t(item.labelKey)}

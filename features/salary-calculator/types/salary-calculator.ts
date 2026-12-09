@@ -87,11 +87,19 @@ export const EPF_STATUTORY_EMPLOYEE_RATE = 0.11;
 export const EPF_SENIOR_EMPLOYEE_RATE = 0.055;
 export const EPF_FOREIGN_WORKER_EMPLOYER_FLAT = 5;
 
-export const SOCSO_CEILING = 5000;
-export const EIS_CEILING = 4000;
+// PERKESO Act 4 & Act 800 maximum insured wage ceiling raised to RM 6,000
+// effective 1 October 2024.
+export const SOCSO_CEILING = 6000;
+export const EIS_CEILING = 6000;
 export const EIS_RATE = 0.002;
 
-export const PCB_MONTHLY_EPF_RELIEF_CAP = 4000 / 12;
+// LHDN YA 2023-2026 single-resident individual tax relief, EPF relief cap,
+// and low-income tax rebate.
+export const PCB_ANNUAL_INDIVIDUAL_RELIEF = 9000;
+export const PCB_ANNUAL_EPF_RELIEF_CAP = 4000;
+export const PCB_MONTHLY_EPF_RELIEF_CAP = PCB_ANNUAL_EPF_RELIEF_CAP / 12;
+export const PCB_INDIVIDUAL_REBATE_THRESHOLD = 35000;
+export const PCB_INDIVIDUAL_REBATE = 400;
 export const PCB_FOREIGN_WORKER_FLAT_RATE = 0.3;
 
 export const MINIMUM_WORKING_AGE = 16;
@@ -144,6 +152,8 @@ interface SocsoBracket {
   employerShare: number;
 }
 
+// PERKESO First Category (Employment Injury + Invalidity Scheme, under age 60).
+// Effective 1 October 2024 (insured wage ceiling RM 6,000).
 export const SOCSO_FIRST_CATEGORY_SCHEDULE: SocsoBracket[] = [
   { salaryMin: 0, salaryMax: 30, employeeShare: 0.1, employerShare: 0.4 },
   { salaryMin: 30.01, salaryMax: 50, employeeShare: 0.2, employerShare: 0.7 },
@@ -199,87 +209,109 @@ export const SOCSO_FIRST_CATEGORY_SCHEDULE: SocsoBracket[] = [
   { salaryMin: 4700.01, salaryMax: 4800, employeeShare: 23.75, employerShare: 83.15 },
   { salaryMin: 4800.01, salaryMax: 4900, employeeShare: 24.25, employerShare: 84.85 },
   { salaryMin: 4900.01, salaryMax: 5000, employeeShare: 24.75, employerShare: 86.65 },
-  { salaryMin: 5000.01, salaryMax: Infinity, employeeShare: 24.75, employerShare: 86.65 },
+  { salaryMin: 5000.01, salaryMax: 5100, employeeShare: 25.25, employerShare: 88.35 },
+  { salaryMin: 5100.01, salaryMax: 5200, employeeShare: 25.75, employerShare: 90.15 },
+  { salaryMin: 5200.01, salaryMax: 5300, employeeShare: 26.25, employerShare: 91.85 },
+  { salaryMin: 5300.01, salaryMax: 5400, employeeShare: 26.75, employerShare: 93.65 },
+  { salaryMin: 5400.01, salaryMax: 5500, employeeShare: 27.25, employerShare: 95.35 },
+  { salaryMin: 5500.01, salaryMax: 5600, employeeShare: 27.75, employerShare: 97.15 },
+  { salaryMin: 5600.01, salaryMax: 5700, employeeShare: 28.25, employerShare: 98.85 },
+  { salaryMin: 5700.01, salaryMax: 5800, employeeShare: 28.75, employerShare: 100.65 },
+  { salaryMin: 5800.01, salaryMax: 5900, employeeShare: 29.25, employerShare: 102.35 },
+  { salaryMin: 5900.01, salaryMax: 6000, employeeShare: 29.75, employerShare: 104.15 },
+  { salaryMin: 6000.01, salaryMax: Infinity, employeeShare: 29.75, employerShare: 104.15 },
 ];
 
+// PERKESO Second Category (Employment Injury Scheme only - employer-funded).
+// Applies to foreign workers and workers aged 60+. Effective 1 October 2024.
 export const SOCSO_EIS_ONLY_SCHEDULE: SocsoBracket[] = [
-  { salaryMin: 0, salaryMax: 30, employeeShare: 0.05, employerShare: 0.25 },
-  { salaryMin: 30.01, salaryMax: 50, employeeShare: 0.15, employerShare: 0.45 },
-  { salaryMin: 50.01, salaryMax: 70, employeeShare: 0.2, employerShare: 0.7 },
-  { salaryMin: 70.01, salaryMax: 100, employeeShare: 0.25, employerShare: 1.0 },
-  { salaryMin: 100.01, salaryMax: 140, employeeShare: 0.35, employerShare: 1.4 },
-  { salaryMin: 140.01, salaryMax: 200, employeeShare: 0.5, employerShare: 1.9 },
-  { salaryMin: 200.01, salaryMax: 300, employeeShare: 0.8, employerShare: 2.85 },
-  { salaryMin: 300.01, salaryMax: 400, employeeShare: 1.1, employerShare: 4.0 },
-  { salaryMin: 400.01, salaryMax: 500, employeeShare: 1.45, employerShare: 5.1 },
-  { salaryMin: 500.01, salaryMax: 600, employeeShare: 1.75, employerShare: 6.25 },
-  { salaryMin: 600.01, salaryMax: 700, employeeShare: 2.1, employerShare: 7.35 },
-  { salaryMin: 700.01, salaryMax: 800, employeeShare: 2.45, employerShare: 8.5 },
-  { salaryMin: 800.01, salaryMax: 900, employeeShare: 2.75, employerShare: 9.6 },
-  { salaryMin: 900.01, salaryMax: 1000, employeeShare: 3.1, employerShare: 10.8 },
-  { salaryMin: 1000.01, salaryMax: 1100, employeeShare: 3.4, employerShare: 11.9 },
-  { salaryMin: 1100.01, salaryMax: 1200, employeeShare: 3.75, employerShare: 13.05 },
-  { salaryMin: 1200.01, salaryMax: 1300, employeeShare: 4.05, employerShare: 14.15 },
-  { salaryMin: 1300.01, salaryMax: 1400, employeeShare: 4.4, employerShare: 15.3 },
-  { salaryMin: 1400.01, salaryMax: 1500, employeeShare: 4.7, employerShare: 16.45 },
-  { salaryMin: 1500.01, salaryMax: 1600, employeeShare: 5.05, employerShare: 17.55 },
-  { salaryMin: 1600.01, salaryMax: 1700, employeeShare: 5.35, employerShare: 18.75 },
-  { salaryMin: 1700.01, salaryMax: 1800, employeeShare: 5.7, employerShare: 19.85 },
-  { salaryMin: 1800.01, salaryMax: 1900, employeeShare: 6.0, employerShare: 21.05 },
-  { salaryMin: 1900.01, salaryMax: 2000, employeeShare: 6.35, employerShare: 22.15 },
-  { salaryMin: 2000.01, salaryMax: 2100, employeeShare: 6.65, employerShare: 23.3 },
-  { salaryMin: 2100.01, salaryMax: 2200, employeeShare: 7.0, employerShare: 24.45 },
-  { salaryMin: 2200.01, salaryMax: 2300, employeeShare: 7.3, employerShare: 25.65 },
-  { salaryMin: 2300.01, salaryMax: 2400, employeeShare: 7.65, employerShare: 26.8 },
-  { salaryMin: 2400.01, salaryMax: 2500, employeeShare: 7.95, employerShare: 27.95 },
-  { salaryMin: 2500.01, salaryMax: 2600, employeeShare: 8.3, employerShare: 29.1 },
-  { salaryMin: 2600.01, salaryMax: 2700, employeeShare: 8.6, employerShare: 30.25 },
-  { salaryMin: 2700.01, salaryMax: 2800, employeeShare: 8.95, employerShare: 31.4 },
-  { salaryMin: 2800.01, salaryMax: 2900, employeeShare: 9.25, employerShare: 32.55 },
-  { salaryMin: 2900.01, salaryMax: 3000, employeeShare: 9.6, employerShare: 33.7 },
-  { salaryMin: 3000.01, salaryMax: 3100, employeeShare: 9.9, employerShare: 34.85 },
-  { salaryMin: 3100.01, salaryMax: 3200, employeeShare: 10.25, employerShare: 36.05 },
-  { salaryMin: 3200.01, salaryMax: 3300, employeeShare: 10.55, employerShare: 37.2 },
-  { salaryMin: 3300.01, salaryMax: 3400, employeeShare: 10.9, employerShare: 38.35 },
-  { salaryMin: 3400.01, salaryMax: 3500, employeeShare: 11.2, employerShare: 39.5 },
-  { salaryMin: 3500.01, salaryMax: 3600, employeeShare: 11.55, employerShare: 40.65 },
-  { salaryMin: 3600.01, salaryMax: 3700, employeeShare: 11.85, employerShare: 41.8 },
-  { salaryMin: 3700.01, salaryMax: 3800, employeeShare: 12.2, employerShare: 42.95 },
-  { salaryMin: 3800.01, salaryMax: 3900, employeeShare: 12.5, employerShare: 44.1 },
-  { salaryMin: 3900.01, salaryMax: 4000, employeeShare: 12.85, employerShare: 45.3 },
-  { salaryMin: 4000.01, salaryMax: 4100, employeeShare: 13.15, employerShare: 46.45 },
-  { salaryMin: 4100.01, salaryMax: 4200, employeeShare: 13.5, employerShare: 47.6 },
-  { salaryMin: 4200.01, salaryMax: 4300, employeeShare: 13.8, employerShare: 48.75 },
-  { salaryMin: 4300.01, salaryMax: 4400, employeeShare: 14.15, employerShare: 49.9 },
-  { salaryMin: 4400.01, salaryMax: 4500, employeeShare: 14.5, employerShare: 51.05 },
-  { salaryMin: 4500.01, salaryMax: 4600, employeeShare: 14.8, employerShare: 52.2 },
-  { salaryMin: 4600.01, salaryMax: 4700, employeeShare: 15.15, employerShare: 53.35 },
-  { salaryMin: 4700.01, salaryMax: 4800, employeeShare: 15.45, employerShare: 54.55 },
-  { salaryMin: 4800.01, salaryMax: 4900, employeeShare: 15.8, employerShare: 55.7 },
-  { salaryMin: 4900.01, salaryMax: 5000, employeeShare: 16.1, employerShare: 56.85 },
-  { salaryMin: 5000.01, salaryMax: Infinity, employeeShare: 16.1, employerShare: 56.85 },
+  { salaryMin: 0, salaryMax: 30, employeeShare: 0, employerShare: 0.3 },
+  { salaryMin: 30.01, salaryMax: 50, employeeShare: 0, employerShare: 0.5 },
+  { salaryMin: 50.01, salaryMax: 70, employeeShare: 0, employerShare: 0.8 },
+  { salaryMin: 70.01, salaryMax: 100, employeeShare: 0, employerShare: 1.1 },
+  { salaryMin: 100.01, salaryMax: 140, employeeShare: 0, employerShare: 1.5 },
+  { salaryMin: 140.01, salaryMax: 200, employeeShare: 0, employerShare: 2.1 },
+  { salaryMin: 200.01, salaryMax: 300, employeeShare: 0, employerShare: 3.1 },
+  { salaryMin: 300.01, salaryMax: 400, employeeShare: 0, employerShare: 4.4 },
+  { salaryMin: 400.01, salaryMax: 500, employeeShare: 0, employerShare: 5.6 },
+  { salaryMin: 500.01, salaryMax: 600, employeeShare: 0, employerShare: 6.9 },
+  { salaryMin: 600.01, salaryMax: 700, employeeShare: 0, employerShare: 8.1 },
+  { salaryMin: 700.01, salaryMax: 800, employeeShare: 0, employerShare: 9.4 },
+  { salaryMin: 800.01, salaryMax: 900, employeeShare: 0, employerShare: 10.6 },
+  { salaryMin: 900.01, salaryMax: 1000, employeeShare: 0, employerShare: 11.9 },
+  { salaryMin: 1000.01, salaryMax: 1100, employeeShare: 0, employerShare: 13.1 },
+  { salaryMin: 1100.01, salaryMax: 1200, employeeShare: 0, employerShare: 14.4 },
+  { salaryMin: 1200.01, salaryMax: 1300, employeeShare: 0, employerShare: 15.6 },
+  { salaryMin: 1300.01, salaryMax: 1400, employeeShare: 0, employerShare: 16.9 },
+  { salaryMin: 1400.01, salaryMax: 1500, employeeShare: 0, employerShare: 18.1 },
+  { salaryMin: 1500.01, salaryMax: 1600, employeeShare: 0, employerShare: 19.4 },
+  { salaryMin: 1600.01, salaryMax: 1700, employeeShare: 0, employerShare: 20.6 },
+  { salaryMin: 1700.01, salaryMax: 1800, employeeShare: 0, employerShare: 21.9 },
+  { salaryMin: 1800.01, salaryMax: 1900, employeeShare: 0, employerShare: 23.1 },
+  { salaryMin: 1900.01, salaryMax: 2000, employeeShare: 0, employerShare: 24.4 },
+  { salaryMin: 2000.01, salaryMax: 2100, employeeShare: 0, employerShare: 25.6 },
+  { salaryMin: 2100.01, salaryMax: 2200, employeeShare: 0, employerShare: 26.9 },
+  { salaryMin: 2200.01, salaryMax: 2300, employeeShare: 0, employerShare: 28.1 },
+  { salaryMin: 2300.01, salaryMax: 2400, employeeShare: 0, employerShare: 29.4 },
+  { salaryMin: 2400.01, salaryMax: 2500, employeeShare: 0, employerShare: 30.6 },
+  { salaryMin: 2500.01, salaryMax: 2600, employeeShare: 0, employerShare: 31.9 },
+  { salaryMin: 2600.01, salaryMax: 2700, employeeShare: 0, employerShare: 33.1 },
+  { salaryMin: 2700.01, salaryMax: 2800, employeeShare: 0, employerShare: 34.4 },
+  { salaryMin: 2800.01, salaryMax: 2900, employeeShare: 0, employerShare: 35.6 },
+  { salaryMin: 2900.01, salaryMax: 3000, employeeShare: 0, employerShare: 36.9 },
+  { salaryMin: 3000.01, salaryMax: 3100, employeeShare: 0, employerShare: 38.1 },
+  { salaryMin: 3100.01, salaryMax: 3200, employeeShare: 0, employerShare: 39.4 },
+  { salaryMin: 3200.01, salaryMax: 3300, employeeShare: 0, employerShare: 40.6 },
+  { salaryMin: 3300.01, salaryMax: 3400, employeeShare: 0, employerShare: 41.9 },
+  { salaryMin: 3400.01, salaryMax: 3500, employeeShare: 0, employerShare: 43.1 },
+  { salaryMin: 3500.01, salaryMax: 3600, employeeShare: 0, employerShare: 44.4 },
+  { salaryMin: 3600.01, salaryMax: 3700, employeeShare: 0, employerShare: 45.6 },
+  { salaryMin: 3700.01, salaryMax: 3800, employeeShare: 0, employerShare: 46.9 },
+  { salaryMin: 3800.01, salaryMax: 3900, employeeShare: 0, employerShare: 48.1 },
+  { salaryMin: 3900.01, salaryMax: 4000, employeeShare: 0, employerShare: 49.4 },
+  { salaryMin: 4000.01, salaryMax: 4100, employeeShare: 0, employerShare: 50.6 },
+  { salaryMin: 4100.01, salaryMax: 4200, employeeShare: 0, employerShare: 51.9 },
+  { salaryMin: 4200.01, salaryMax: 4300, employeeShare: 0, employerShare: 53.1 },
+  { salaryMin: 4300.01, salaryMax: 4400, employeeShare: 0, employerShare: 54.4 },
+  { salaryMin: 4400.01, salaryMax: 4500, employeeShare: 0, employerShare: 55.6 },
+  { salaryMin: 4500.01, salaryMax: 4600, employeeShare: 0, employerShare: 56.9 },
+  { salaryMin: 4600.01, salaryMax: 4700, employeeShare: 0, employerShare: 58.1 },
+  { salaryMin: 4700.01, salaryMax: 4800, employeeShare: 0, employerShare: 59.4 },
+  { salaryMin: 4800.01, salaryMax: 4900, employeeShare: 0, employerShare: 60.6 },
+  { salaryMin: 4900.01, salaryMax: 5000, employeeShare: 0, employerShare: 61.9 },
+  { salaryMin: 5000.01, salaryMax: 5100, employeeShare: 0, employerShare: 63.1 },
+  { salaryMin: 5100.01, salaryMax: 5200, employeeShare: 0, employerShare: 64.4 },
+  { salaryMin: 5200.01, salaryMax: 5300, employeeShare: 0, employerShare: 65.6 },
+  { salaryMin: 5300.01, salaryMax: 5400, employeeShare: 0, employerShare: 66.9 },
+  { salaryMin: 5400.01, salaryMax: 5500, employeeShare: 0, employerShare: 68.1 },
+  { salaryMin: 5500.01, salaryMax: 5600, employeeShare: 0, employerShare: 69.4 },
+  { salaryMin: 5600.01, salaryMax: 5700, employeeShare: 0, employerShare: 70.6 },
+  { salaryMin: 5700.01, salaryMax: 5800, employeeShare: 0, employerShare: 71.9 },
+  { salaryMin: 5800.01, salaryMax: 5900, employeeShare: 0, employerShare: 73.1 },
+  { salaryMin: 5900.01, salaryMax: 6000, employeeShare: 0, employerShare: 74.4 },
+  { salaryMin: 6000.01, salaryMax: Infinity, employeeShare: 0, employerShare: 74.4 },
 ];
 
-interface PcbBracket {
-  chargeableIncomeMin: number;
+interface AnnualTaxBracket {
+  chargeableIncomeFloor: number;
   chargeableIncomeMax: number;
   baseTax: number;
-  rateAboveMin: number;
+  rateAboveFloor: number;
 }
 
-export const PCB_MONTHLY_SCHEDULE: PcbBracket[] = [
-  { chargeableIncomeMin: 0, chargeableIncomeMax: 417, baseTax: 0, rateAboveMin: 0 },
-  { chargeableIncomeMin: 418, chargeableIncomeMax: 1667, baseTax: 0, rateAboveMin: 0.01 },
-  { chargeableIncomeMin: 1668, chargeableIncomeMax: 2917, baseTax: 12.5, rateAboveMin: 0.03 },
-  { chargeableIncomeMin: 2918, chargeableIncomeMax: 4167, baseTax: 50.0, rateAboveMin: 0.08 },
-  { chargeableIncomeMin: 4168, chargeableIncomeMax: 5833, baseTax: 150.0, rateAboveMin: 0.13 },
-  { chargeableIncomeMin: 5834, chargeableIncomeMax: 8333, baseTax: 366.67, rateAboveMin: 0.21 },
-  { chargeableIncomeMin: 8334, chargeableIncomeMax: 20833, baseTax: 891.67, rateAboveMin: 0.24 },
-  { chargeableIncomeMin: 20834, chargeableIncomeMax: 33333, baseTax: 3891.67, rateAboveMin: 0.245 },
-  { chargeableIncomeMin: 33334, chargeableIncomeMax: 50000, baseTax: 6954.17, rateAboveMin: 0.25 },
-  { chargeableIncomeMin: 50001, chargeableIncomeMax: 83333, baseTax: 11120.92, rateAboveMin: 0.26 },
-  { chargeableIncomeMin: 83334, chargeableIncomeMax: 166667, baseTax: 19787.5, rateAboveMin: 0.28 },
-  { chargeableIncomeMin: 166668, chargeableIncomeMax: Infinity, baseTax: 43121.08, rateAboveMin: 0.30 },
+// LHDN YA 2023-2026 progressive resident individual income tax brackets (annual).
+// Continuous thresholds ensure no decimal chargeable income falls between brackets.
+export const PCB_ANNUAL_SCHEDULE: AnnualTaxBracket[] = [
+  { chargeableIncomeFloor: 0, chargeableIncomeMax: 5000, baseTax: 0, rateAboveFloor: 0 },
+  { chargeableIncomeFloor: 5000, chargeableIncomeMax: 20000, baseTax: 0, rateAboveFloor: 0.01 },
+  { chargeableIncomeFloor: 20000, chargeableIncomeMax: 35000, baseTax: 150, rateAboveFloor: 0.03 },
+  { chargeableIncomeFloor: 35000, chargeableIncomeMax: 50000, baseTax: 600, rateAboveFloor: 0.06 },
+  { chargeableIncomeFloor: 50000, chargeableIncomeMax: 70000, baseTax: 1500, rateAboveFloor: 0.11 },
+  { chargeableIncomeFloor: 70000, chargeableIncomeMax: 100000, baseTax: 3700, rateAboveFloor: 0.19 },
+  { chargeableIncomeFloor: 100000, chargeableIncomeMax: 400000, baseTax: 9400, rateAboveFloor: 0.25 },
+  { chargeableIncomeFloor: 400000, chargeableIncomeMax: 600000, baseTax: 84400, rateAboveFloor: 0.26 },
+  { chargeableIncomeFloor: 600000, chargeableIncomeMax: 2000000, baseTax: 136400, rateAboveFloor: 0.28 },
+  { chargeableIncomeFloor: 2000000, chargeableIncomeMax: Infinity, baseTax: 528400, rateAboveFloor: 0.30 },
 ];
 
 interface Lindung24Bracket {
@@ -297,6 +329,5 @@ export const LINDUNG24_PREMIUM_SCHEDULE: Lindung24Bracket[] = [
   { salaryMin: 3000.01, salaryMax: 4000, premium: 20 },
   { salaryMin: 4000.01, salaryMax: 5000, premium: 25 },
   { salaryMin: 5000.01, salaryMax: 6000, premium: 30 },
-  // RM6,000 is the maximum insurable wage - salaries above use this bracket
   { salaryMin: 6000.01, salaryMax: Infinity, premium: 30 },
 ];

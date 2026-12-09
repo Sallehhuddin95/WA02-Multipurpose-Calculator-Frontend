@@ -22,7 +22,6 @@ describe("SalaryCalculator salary projection", () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
-    // Default mode is none, so no conditional input is shown.
     expect(
       screen.queryByLabelText(/Annual increment rate/i),
     ).not.toBeInTheDocument();
@@ -66,26 +65,30 @@ describe("SalaryCalculator salary projection", () => {
     expect(screen.queryByLabelText(/^Year$/)).not.toBeInTheDocument();
   });
 
-  it("renders the yearly projection table and summary metrics on submit", async () => {
+  it("renders live projection summary metrics and expandable yearly table immediately", async () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
     expect(
-      screen.queryByText("Yearly Salary Projection"),
-    ).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: "Calculate projection" }),
-    );
-
-    expect(screen.getByText("Final-year gross monthly salary")).toBeInTheDocument();
-    expect(screen.getByText("Final-year net monthly salary")).toBeInTheDocument();
+      screen.getByText("Final-year gross monthly salary"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Final-year net monthly salary"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Cumulative net salary")).toBeInTheDocument();
     expect(screen.getByText("Cumulative employer cost")).toBeInTheDocument();
     expect(screen.getByText("Yearly Salary Projection")).toBeInTheDocument();
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /show yearly projection/i }),
+    );
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
-  it("shows validation error when a one-off year exceeds the projection horizon", async () => {
+  it("shows validation error live when a one-off year exceeds the projection horizon", async () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
@@ -99,47 +102,22 @@ describe("SalaryCalculator salary projection", () => {
       target: { value: "5" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: "Calculate projection" }),
-    );
-
     expect(
-      await screen.findByText("Increment year cannot exceed the projection horizon."),
+      await screen.findByText(
+        "Increment year cannot exceed the projection horizon.",
+      ),
     ).toBeInTheDocument();
-  });
-
-  it("keeps the yearly projection collapsed by default and expandable", async () => {
-    const user = userEvent.setup();
-    render(<SalaryCalculator />);
-
-    await user.click(
-      screen.getByRole("button", { name: "Calculate projection" }),
-    );
-
-    const summary = screen.getByText("Yearly Salary Projection");
-    const details = summary.closest("details") as HTMLDetailsElement | null;
-    expect(details).not.toBeNull();
-    if (!details) return;
-
-    expect(details).not.toHaveAttribute("open");
-
-    await user.click(summary);
-    expect(details).toHaveAttribute("open");
   });
 
   it("does not change the monthly breakdown when projection inputs change", async () => {
     const user = userEvent.setup();
     render(<SalaryCalculator />);
 
-    await user.click(
-      screen.getByRole("button", { name: /calculate breakdown/i }),
-    );
-
-    const netSalaryMetric = () =>
-      screen.getAllByText("Net take-home salary")[0].nextElementSibling
+    const heroNetSalary = () =>
+      screen.getByText("Net take-home salary").closest("section")
         ?.textContent;
 
-    const before = netSalaryMetric();
+    const before = heroNetSalary();
 
     fireEvent.change(screen.getByLabelText(/Projection years/i), {
       target: { value: "40" },
@@ -149,6 +127,6 @@ describe("SalaryCalculator salary projection", () => {
       screen.getByRole("button", { name: "Add one-off increment" }),
     );
 
-    expect(netSalaryMetric()).toBe(before);
+    expect(heroNetSalary()).toBe(before);
   });
 });

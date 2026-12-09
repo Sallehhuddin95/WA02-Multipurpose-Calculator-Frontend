@@ -23,19 +23,22 @@ The initial release UI consists of:
   - a Header controls cluster (Client Component islands) holding the theme toggle and the language switch; the `MobileMenu` panel repeats both controls below `md` so theme and language stay reachable on small screens
   - `components/layout/Footer.tsx` — a Server Component with copyright text and a `CurrentYear.tsx` Client Component island for dynamic year rendering (`new Date().getFullYear()`)
   - `components/layout/AppShell.tsx` — composes Header + `<main>{children}</main>` + Footer
-- a home surface that lists the available calculators with short descriptions and an "All Shipped" completion heading above the grid; the home page renders the tagline "Practical calculators to help you make clearer money decisions." as a hero heading, and a right-column "About this app" card with a feedback CTA; the site name "Multipurpose Calculators" is rendered in the global Header
+- a home hub surface that groups the seven available calculators into Property, Financing, Investing, and Income categories with icons and short descriptions, renders the tagline "Practical calculators to help you make clearer money decisions." as a hero heading, indicates calculators with saved inputs via a resume cue, and presents a compact "About this app" section with trust notes and the coming-soon feedback CTA; the site name "Multipurpose Calculators" is rendered in the global Header
 - one calculator page per feature:
   - ASB financing
   - compound interest
   - car loan
   - property investment versus REIT
-- a shared calculator page structure for each feature page:
-  - page heading and short feature description
-  - assumptions notice when the feature uses a simplified documented formula model
-  - input form section
-  - primary calculate action
-  - result summary section
-  - detailed breakdown section using tables, charts, or both as appropriate
+  - rent vs buy
+  - retirement fund
+  - salary calculator
+- a shared calculator page structure (`CalculatorPageShell`) for each feature page:
+  - compact category badge, route heading, and concise feature description
+  - collapsible assumptions disclosure reachable in one click without pushing inputs below the fold
+  - input form section with logical grouping, collapsible advanced/expense sections on long forms, unit-adorned formatted numeric inputs, and quick preset chips
+  - reset action (calculations run live as inputs change)
+  - hero result summary section paired with lightweight visual breakdown bars or trend charts
+  - detailed scrollable breakdown tables and an accessible Accordion glossary
 
 ## Interactive Elements
 
@@ -55,11 +58,12 @@ The initial release UI consists of:
   - integer fields or select controls for tenure, horizon, and month counts
   - select or radio controls for bounded choices such as compounding frequency or MRTT versus MLTT treatment
 - each calculator page must provide:
-  - a primary calculate action
-  - a reset or clear action
+  - live recalculation as valid inputs change, so users see answers update smoothly without pressing a submit button
+  - a reset action that clears persisted inputs and restores default values and default results
   - inline validation messaging on invalid fields
-- primary calculate actions must give visible press feedback when activated, so the click feels like a button press even though the calculation itself resolves instantly
-- result sections must support both a compact summary and a more detailed breakdown without navigating away from the page
+- inputs should support unit adornments (`RM`, `%`, `yrs`, `mos`), formatted thousand separators on large amounts when unfocused, mouse-wheel protection, and optional quick-select preset chips for common Malaysian scenarios
+- long forms (such as Property Investment and Rent vs Buy) may group detailed ownership expenses into collapsible sections displaying a live monthly subtotal so core fields stay scannable
+- result sections must highlight the primary outcome in a Hero KPI card alongside secondary metrics, lightweight accessible SVG breakdown bars or trend charts, and a scrollable detailed breakdown without navigating away from the page
 - metric cards that display currency figures must keep values contained within card boundaries on supported breakpoints
 - when value width pressure occurs, UI must use a readable containment strategy such as adjusted typography scale, wrapping policy, or card min-width tuning without truncating the numeric value meaning
 - projection tables must use user-readable period labels and must not display raw floating-point period ratios as primary user-facing labels
@@ -73,19 +77,19 @@ The initial release UI consists of:
 - if a route or component is still initializing, the page should show a lightweight skeleton or placeholder for the calculator form and result panel
 - while a calculation is running, the calculate action may show a brief pending state but must remain fast enough that a spinner-only experience is not the primary design assumption
 
-## Empty State
+## Live Calculation and Invalid State
 
-- before the user has entered enough inputs, the result panel remains visible but empty
-- the empty result panel must explain what the user needs to enter before calculation can run
-- results appear only after the user runs a calculation for the current inputs, or when previously entered values are restored from storage and recomputed on load; a first visit with no stored values always shows the empty panel, never pre-computed results; forms that track an explicit calculated state (currently the salary projection form) keep the empty panel until the next calculation even when values are restored
-- the home page must show all initial calculators even if none has been used yet
+- because calculations are pure and client-side, each calculator computes and displays results immediately from its default values (or restored persisted values after hydration)
+- as the user edits inputs, valid values update results live without requiring a button click
+- when any input fails validation, the calculator clears the current results and displays an invalid-input state explaining which fields need attention; stale results must never remain visible after a validation error
+- the home hub must show all seven calculators even if none has been used yet, and may show a "Saved" resume indicator on calculators that have persisted inputs in `localStorage`
 
 ## Error State
 
-- validation errors must appear next to or directly associated with the relevant field
-- calculator pages must not show stale results after a validation failure for the current input set
+- validation errors must appear next to or directly associated with the relevant field (`aria-invalid` and `aria-describedby`)
+- calculator pages must not show stale results when the current input set fails validation
 - if a result cannot be produced because inputs are incomplete or invalid, the result area must explain the blocking issue in user-facing language
-- formula assumptions that materially affect interpretation, such as Rule of 78 for early settlement or fixed annual dividend assumptions, must be visible near the result summary or assumptions notice
+- formula assumptions that materially affect interpretation, such as Rule of 78 for early settlement or fixed annual dividend assumptions, must be reachable from the top assumptions disclosure and visible near relevant summaries
 
 ## Responsive Behavior
 

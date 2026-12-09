@@ -10,9 +10,7 @@ describe("RetirementFundCalculator", () => {
     localStorage.clear();
   });
 
-  it("shows empty results panels before calculating and section results after each submit", async () => {
-    const user = userEvent.setup();
-
+  it("shows live accumulation and drawdown results immediately on load", () => {
     render(<RetirementFundCalculator />);
 
     expect(
@@ -21,32 +19,18 @@ describe("RetirementFundCalculator", () => {
     expect(
       screen.getByText(/section b - retirement fund longevity simulation/i),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/no results yet/i)).toHaveLength(2);
-    expect(screen.queryByText(/projection summary/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/time to depletion/i)).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /project savings/i }));
-
-    expect(screen.getByText(/projection summary/i)).toBeInTheDocument();
-    expect(screen.queryByText(/time to depletion/i)).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: /simulate longevity/i }),
-    );
-
-    expect(screen.getByText(/projection summary/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/time to depletion/i).length).toBeGreaterThan(
+    expect(screen.getAllByText(/projection summary/i).length).toBeGreaterThan(
       0,
     );
-    expect(
-      screen.getAllByText(/total contributions/i).length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/total contributions/i).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText(/total growth/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/stays invested/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/fully withdrawn/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/time to depletion/i).length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(
+      screen.getAllByText(/time to depletion/i).length,
+    ).toBeGreaterThanOrEqual(2);
   });
 
   it("switches Section A salary growth mode between percentage and fixed ringgit increase", async () => {
@@ -81,11 +65,6 @@ describe("RetirementFundCalculator", () => {
 
     render(<RetirementFundCalculator />);
 
-    await user.click(screen.getByRole("button", { name: /project savings/i }));
-    await user.click(
-      screen.getByRole("button", { name: /simulate longevity/i }),
-    );
-
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
 
     const toggleButtons = screen.getAllByRole("button", {
@@ -98,25 +77,19 @@ describe("RetirementFundCalculator", () => {
     expect(screen.getAllByRole("table")).toHaveLength(1);
   });
 
-  it("rejects a whole-number violation for years to retirement", async () => {
-    const user = userEvent.setup();
-
+  it("rejects a whole-number violation for years to retirement live", async () => {
     render(<RetirementFundCalculator />);
 
     fireEvent.change(screen.getByLabelText(/years to retirement/i), {
       target: { value: "10.5" },
     });
 
-    await user.click(screen.getByRole("button", { name: /project savings/i }));
-
     expect(
       await screen.findByText(/years to retirement must be a whole number/i),
     ).toBeInTheDocument();
   });
 
-  it("rejects a combined employee and employer contribution rate above 100%", async () => {
-    const user = userEvent.setup();
-
+  it("rejects a combined employee and employer contribution rate above 100% live", async () => {
     render(<RetirementFundCalculator />);
 
     fireEvent.change(screen.getByLabelText(/employee contribution rate/i), {
@@ -126,8 +99,6 @@ describe("RetirementFundCalculator", () => {
       target: { value: "40" },
     });
 
-    await user.click(screen.getByRole("button", { name: /project savings/i }));
-
     expect(
       await screen.findByText(
         /combined employee and employer contribution rate cannot exceed 100%/i,
@@ -135,18 +106,12 @@ describe("RetirementFundCalculator", () => {
     ).toBeInTheDocument();
   });
 
-  it("reports non-depletion for both scenarios when there are no withdrawals", async () => {
-    const user = userEvent.setup();
-
+  it("reports non-depletion live for both scenarios when there are no withdrawals", () => {
     render(<RetirementFundCalculator />);
 
     fireEvent.change(screen.getByLabelText(/^monthly withdrawal/i), {
       target: { value: "0" },
     });
-
-    await user.click(
-      screen.getByRole("button", { name: /simulate longevity/i }),
-    );
 
     const depletionValues = screen
       .getAllByText(/time to depletion/i)

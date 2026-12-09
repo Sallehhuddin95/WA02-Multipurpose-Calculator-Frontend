@@ -72,14 +72,13 @@ This behavior applies to the form surface of each calculator route:
 
 ## Main Flow
 
-1. The user opens a calculator and enters values into the form.
-2. As the user types, the shared hook writes the current values to the feature's storage key (for example `asb-financing:form:v1`). Values persist on every change, not only on submit.
-3. The user runs the calculation and sees results.
-4. The user refreshes the page.
-5. On load, the server renders the form in its default state; after hydration, the hook reads the stored key, validates the parsed values against the feature's zod schema, and applies the restored values.
-6. The system recomputes results from the restored values and displays them, so the refresh shows the same entered values and results as before.
-7. The user presses Reset.
-8. The hook removes the stored key and resets both the entered values and the results to defaults.
+1. The user opens a calculator and immediately sees live results computed from default values.
+2. As the user edits inputs, the shared hook writes the current values to the feature's storage key (for example `asb-financing:form:v1`) and results update live for every valid input set.
+3. The user refreshes the page.
+4. On load, the server renders the form in its default state; after hydration, the hook reads the stored key, validates the parsed values against the feature's zod schema, and applies the restored values.
+5. Results live-recompute immediately from the restored values, so the refresh shows the same entered values and results as before.
+6. The user presses Reset.
+7. The hook removes the stored key and restores default values, with live results updating back to the default scenario.
 
 ## Alternate Flows
 

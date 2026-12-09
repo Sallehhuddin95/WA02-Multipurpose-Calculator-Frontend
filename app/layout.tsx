@@ -43,10 +43,6 @@ export default async function RootLayout({
       className={`${displayFont.variable} ${bodyFont.variable}`}
     >
       <body className="[font-family:var(--font-body)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 opacity-20 dot-grid"
-        />
         <ThemeProvider>
           <I18nProvider initialLocale={locale}>
             <AppShell>{children}</AppShell>

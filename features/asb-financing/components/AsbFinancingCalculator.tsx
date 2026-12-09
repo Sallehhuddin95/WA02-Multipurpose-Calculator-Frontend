@@ -1,16 +1,19 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import { FormHeaderBar } from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { ComparisonBarChart } from "@/components/calculator/VisualBreakdownBar";
 import { NumericInput } from "@/components/NumericInput";
 import { createAsbFinancingFormSchema } from "@/features/asb-financing/schemas/asb-financing-form";
 import { projectAsbFinancing } from "@/features/asb-financing/services/project-asb-financing";
@@ -60,10 +63,7 @@ const strategyDescriptionKeys: Record<AsbStrategyId, MessageKey> = {
   "direct-contribution": "asb.strategy.directContribution.description",
 };
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "asb.metric.finalAsbValue.term",
     definitionKey: "asb.metric.finalAsbValue.definition",
@@ -77,8 +77,16 @@ const metricDefinitionKeys: ReadonlyArray<{
     definitionKey: "asb.metric.sideInvestmentValue.definition",
   },
   {
+    termKey: "asb.metric.unspentDividendReserve.term",
+    definitionKey: "asb.metric.unspentDividendReserve.definition",
+  },
+  {
     termKey: "asb.metric.cashPaidByYou.term",
     definitionKey: "asb.metric.cashPaidByYou.definition",
+  },
+  {
+    termKey: "asb.metric.totalCashCommitted.term",
+    definitionKey: "asb.metric.totalCashCommitted.definition",
   },
   {
     termKey: "asb.metric.remainingLoanBalance.term",
@@ -92,31 +100,19 @@ const metricDefinitionKeys: ReadonlyArray<{
     termKey: "asb.metric.netPosition.term",
     definitionKey: "asb.metric.netPosition.definition",
   },
+  {
+    termKey: "asb.metric.netProfit.term",
+    definitionKey: "asb.metric.netProfit.definition",
+  },
 ];
 
 export function AsbFinancingCalculator() {
   const t = useTranslations();
-  const [values, setValues, { reset, isHydrated, restored }] =
-    usePersistedState(STORAGE_KEY, defaultValues, validateAsbFinancingForm);
-  const [errors, setErrors] = useState<FieldErrorMap>({});
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [comparison, setComparison] =
-    useState<AsbFinancingComparisonResult | null>(null);
-
-  const recomputedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isHydrated || recomputedRef.current) {
-      return;
-    }
-
-    recomputedRef.current = true;
-
-    if (restored) {
-      setComparison(projectAsbFinancing(values));
-    }
-  }, [isHydrated, restored, values]);
+  const [values, setValues, { reset }] = usePersistedState(
+    STORAGE_KEY,
+    defaultValues,
+    validateAsbFinancingForm,
+  );
 
   function handleValueChange<K extends keyof AsbFinancingFormValues>(
     key: K,
@@ -128,48 +124,65 @@ export function AsbFinancingCalculator() {
     }));
   }
 
-  function handleReset() {
-    reset();
-    setErrors({});
-    setComparison(null);
+  const parsed = createAsbFinancingFormSchema(t).safeParse(values);
+  const errors: FieldErrorMap = {};
+  if (!parsed.success) {
+    parsed.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as
+        | keyof AsbFinancingFormValues
+        | undefined;
+      if (fieldName && !errors[fieldName]) {
+        errors[fieldName] = issue.message;
+      }
+    });
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const comparison: AsbFinancingComparisonResult | null = parsed.success
+    ? projectAsbFinancing(parsed.data)
+    : null;
 
-    const parsedValues = createAsbFinancingFormSchema(t).safeParse(values);
+  const isCustomised =
+    values.financingPrincipal !== defaultValues.financingPrincipal ||
+    values.financingTenureYears !== defaultValues.financingTenureYears ||
+    values.annualFinancingRate !== defaultValues.annualFinancingRate ||
+    values.annualDividendRate !== defaultValues.annualDividendRate ||
+    values.annualSideInvestmentReturnRate !==
+      defaultValues.annualSideInvestmentReturnRate ||
+    values.analysisHorizonYears !== defaultValues.analysisHorizonYears;
 
-    if (!parsedValues.success) {
-      const nextErrors: FieldErrorMap = {};
+  const rankedStrategies = comparison
+    ? ASB_STRATEGY_IDS.map((strategyId) => ({
+        strategyId,
+        netPosition: comparison.strategies[strategyId].netPosition,
+        netProfit: comparison.strategies[strategyId].netProfit,
+      })).sort((a, b) => b.netProfit - a.netProfit)
+    : [];
 
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof AsbFinancingFormValues
-          | undefined;
+  const leader = rankedStrategies[0];
+  const runnerUp = rankedStrategies[1];
+  const leadGap =
+    leader && runnerUp ? leader.netProfit - runnerUp.netProfit : 0;
 
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
-
-      setErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setComparison(null);
-      return;
-    }
-
-    setErrors({});
-    setComparison(projectAsbFinancing(parsedValues.data));
-  }
+  const horizonPresets = Array.from(
+    new Set([5, 10, values.financingTenureYears].filter((y) => y <= values.financingTenureYears && y >= 1)),
+  ).map((year) => ({
+    label:
+      year === values.financingTenureYears
+        ? `${year} ${t("common.unit.years")} (${t("common.presetMatchTenure")})`
+        : `${year} ${t("common.unit.years")}`,
+    value: year,
+  }));
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+    <div className="grid gap-7 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start">
       <form
         noValidate
-        onSubmit={handleSubmit}
-        className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+        onSubmit={(event) => event.preventDefault()}
+        className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
       >
-        <div className="grid gap-5 md:grid-cols-2">
+        <FormHeaderBar isCustomised={isCustomised} onReset={reset} />
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <CalculatorField
             errorMessage={errors.financingPrincipal}
             helperText={t("asb.field.financingPrincipal.helper")}
@@ -179,13 +192,20 @@ export function AsbFinancingCalculator() {
             <NumericInput
               id="financingPrincipal"
               name="financingPrincipal"
+              prefix={t("common.unit.rm")}
+              formatThousands
               min="0"
               step="1000"
+              hasError={Boolean(errors.financingPrincipal)}
               value={values.financingPrincipal}
               onValueChange={(next) =>
                 handleValueChange("financingPrincipal", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: "RM 50k", value: 50000 },
+                { label: "RM 100k", value: 100000 },
+                { label: "RM 200k", value: 200000 },
+              ]}
             />
           </CalculatorField>
 
@@ -198,18 +218,25 @@ export function AsbFinancingCalculator() {
             <NumericInput
               id="financingTenureYears"
               name="financingTenureYears"
+              suffix={t("common.unit.years")}
               min="1"
               step="1"
+              hasError={Boolean(errors.financingTenureYears)}
               value={values.financingTenureYears}
               onValueChange={(next) =>
                 handleValueChange("financingTenureYears", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: `10 ${t("common.unit.years")}`, value: 10 },
+                { label: `20 ${t("common.unit.years")}`, value: 20 },
+                { label: `30 ${t("common.unit.years")}`, value: 30 },
+                { label: `35 ${t("common.unit.years")}`, value: 35 },
+              ]}
             />
           </CalculatorField>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <CalculatorField
             errorMessage={errors.annualFinancingRate}
             helperText={t("asb.field.annualFinancingRate.helper")}
@@ -219,13 +246,19 @@ export function AsbFinancingCalculator() {
             <NumericInput
               id="annualFinancingRate"
               name="annualFinancingRate"
+              suffix={t("common.unit.percent")}
               min="0"
               step="0.1"
+              hasError={Boolean(errors.annualFinancingRate)}
               value={values.annualFinancingRate}
               onValueChange={(next) =>
                 handleValueChange("annualFinancingRate", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: "4.5%", value: 4.5 },
+                { label: "5.0%", value: 5 },
+                { label: "5.5%", value: 5.5 },
+              ]}
             />
           </CalculatorField>
 
@@ -238,322 +271,246 @@ export function AsbFinancingCalculator() {
             <NumericInput
               id="annualDividendRate"
               name="annualDividendRate"
+              suffix={t("common.unit.percent")}
               min="0"
               step="0.1"
+              hasError={Boolean(errors.annualDividendRate)}
               value={values.annualDividendRate}
               onValueChange={(next) =>
                 handleValueChange("annualDividendRate", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: "5.0%", value: 5 },
+                { label: "5.5%", value: 5.5 },
+                { label: "6.0%", value: 6 },
+              ]}
             />
           </CalculatorField>
         </div>
 
-        <CalculatorField
-          errorMessage={errors.annualSideInvestmentReturnRate}
-          helperText={t("asb.field.annualSideInvestmentReturnRate.helper")}
-          inputId="annualSideInvestmentReturnRate"
-          label={t("asb.field.annualSideInvestmentReturnRate.label")}
-        >
-          <NumericInput
-            id="annualSideInvestmentReturnRate"
-            name="annualSideInvestmentReturnRate"
-            min="0"
-            step="0.1"
-            value={values.annualSideInvestmentReturnRate}
-            onValueChange={(next) =>
-              handleValueChange("annualSideInvestmentReturnRate", next)
-            }
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-          />
-        </CalculatorField>
-
-        <CalculatorField
-          errorMessage={errors.analysisHorizonYears}
-          helperText={t("asb.field.analysisHorizonYears.helper")}
-          inputId="analysisHorizonYears"
-          label={t("asb.field.analysisHorizonYears.label")}
-        >
-          <NumericInput
-            id="analysisHorizonYears"
-            name="analysisHorizonYears"
-            min="1"
-            step="1"
-            value={values.analysisHorizonYears}
-            onValueChange={(next) =>
-              handleValueChange("analysisHorizonYears", next)
-            }
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-          />
-        </CalculatorField>
-
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CalculatorField
+            errorMessage={errors.annualSideInvestmentReturnRate}
+            helperText={t("asb.field.annualSideInvestmentReturnRate.helper")}
+            inputId="annualSideInvestmentReturnRate"
+            label={t("asb.field.annualSideInvestmentReturnRate.label")}
           >
-            {t("asb.button.compare")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
+            <NumericInput
+              id="annualSideInvestmentReturnRate"
+              name="annualSideInvestmentReturnRate"
+              suffix={t("common.unit.percent")}
+              min="0"
+              step="0.1"
+              hasError={Boolean(errors.annualSideInvestmentReturnRate)}
+              value={values.annualSideInvestmentReturnRate}
+              onValueChange={(next) =>
+                handleValueChange("annualSideInvestmentReturnRate", next)
+              }
+              presets={[
+                { label: "4.0%", value: 4 },
+                { label: "5.5%", value: 5.5 },
+                { label: "7.0%", value: 7 },
+              ]}
+            />
+          </CalculatorField>
+
+          <CalculatorField
+            errorMessage={errors.analysisHorizonYears}
+            helperText={t("asb.field.analysisHorizonYears.helper")}
+            inputId="analysisHorizonYears"
+            label={t("asb.field.analysisHorizonYears.label")}
           >
-            {t("common.reset")}
-          </Button>
+            <NumericInput
+              id="analysisHorizonYears"
+              name="analysisHorizonYears"
+              suffix={t("common.unit.years")}
+              min="1"
+              step="1"
+              hasError={Boolean(errors.analysisHorizonYears)}
+              value={values.analysisHorizonYears}
+              onValueChange={(next) =>
+                handleValueChange("analysisHorizonYears", next)
+              }
+              presets={horizonPresets}
+            />
+          </CalculatorField>
         </div>
       </form>
 
       <div className="grid min-w-0 gap-5">
-        {comparison ? (
+        {comparison && leader ? (
           <>
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("asb.overview.heading")}
-          </p>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <MetricCard
-              label={t("asb.overview.monthlyInstalment")}
-              value={formatCurrency(comparison.monthlyInstalment)}
+            <HeroMetricCard
+              tone={leader.netProfit < 0 ? "tint" : "positive"}
+              eyebrow={t("asb.hero.winnerTitle").replace(
+                "{years}",
+                String(values.analysisHorizonYears),
+              )}
+              label={`${t(strategyLabelKeys[leader.strategyId])} - ${t("asb.metric.netProfit.term")}`}
+              value={formatCurrency(leader.netProfit)}
+              badge={t("asb.leading")}
+              subtitle={
+                leadGap > 0
+                  ? t("asb.hero.aheadBy").replace(
+                      "{amount}",
+                      formatCurrency(leadGap),
+                    )
+                  : t("asb.overview.basis")
+                      .replace(
+                        "{rate}",
+                        formatPercentage(values.annualFinancingRate),
+                      )
+                      .replace(
+                        "{dividend}",
+                        formatPercentage(values.annualDividendRate),
+                      )
+              }
+              highlights={[
+                {
+                  label: t("asb.metric.netPosition.term"),
+                  value: formatCurrency(leader.netPosition),
+                },
+                {
+                  label: t("asb.overview.monthlyInstalment"),
+                  value: formatCurrency(comparison.monthlyInstalment),
+                },
+              ]}
             />
-            <MetricCard
-              label={t("asb.overview.analysisHorizon")}
-              value={t("asb.overview.analysisHorizonValue")
-                .replace("{a}", String(values.analysisHorizonYears))
-                .replace("{b}", String(values.financingTenureYears))}
-            />
-          </div>
-          <p className="text-muted-foreground mt-5 text-sm leading-6">
-            {t("asb.overview.basis")
-              .replace("{rate}", formatPercentage(values.annualFinancingRate))
-              .replace("{dividend}", formatPercentage(values.annualDividendRate))}
-          </p>
-        </section>
 
-        <StrategyRankingTable comparison={comparison} />
-
-        {ASB_STRATEGY_IDS.map((strategyId) => {
-          const summary = comparison.strategies[strategyId];
-          const isLeading = comparison.leadingStrategyId === strategyId;
-
-          return (
-            <section
-              key={strategyId}
-              className="min-w-0 rounded-3xl border border-border bg-card/75 p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-                    {t(strategyLabelKeys[strategyId])}
-                  </p>
-                  <p className="text-muted-foreground mt-2 max-w-md text-sm leading-6">
-                    {t(strategyDescriptionKeys[strategyId])}
-                  </p>
-                </div>
-                {isLeading ? (
-                  <div className="bg-accent text-accent-foreground rounded-2xl px-4 py-3 text-sm font-semibold">
-                    {t("asb.leading")}
-                  </div>
-                ) : null}
+            <section className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  {t("asb.ranking.heading")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("asb.ranking.description")}
+                </p>
               </div>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <MetricCard
-                  label={t("asb.metric.finalAsbValue.term")}
-                  value={formatCurrency(summary.finalAsbValue)}
-                />
-                <MetricCard
-                  label={t("asb.metric.cumulativeDividends.term")}
-                  value={formatCurrency(summary.cumulativeDividends)}
-                />
-                <MetricCard
-                  label={t("asb.metric.sideInvestmentValue.term")}
-                  value={formatCurrency(summary.finalSideInvestmentValue)}
-                />
-                <MetricCard
-                  label={t("asb.metric.cashPaidByYou.term")}
-                  value={formatCurrency(summary.cumulativeUserCashOutflow)}
-                />
-                <MetricCard
-                  label={t("asb.metric.remainingLoanBalance.term")}
-                  value={formatCurrency(summary.remainingLoanBalance)}
-                />
-                <MetricCard
-                  label={t("asb.metric.surrenderValue.term")}
-                  value={
-                    strategyId === "direct-contribution"
-                      ? t("common.notApplicable")
-                      : formatCurrency(summary.surrenderValue)
-                  }
-                />
-                <MetricCard
-                  label={t("asb.metric.netPosition.term")}
-                  value={formatCurrency(summary.netPosition)}
-                />
-              </div>
+              <ComparisonBarChart
+                title={t("asb.chart.title")}
+                items={rankedStrategies.map((item, index) => ({
+                  id: item.strategyId,
+                  label: t(strategyLabelKeys[item.strategyId]),
+                  value: item.netProfit,
+                  formattedValue: formatCurrency(item.netProfit),
+                  rank: index + 1,
+                  isLeader: index === 0,
+                }))}
+              />
+
+              <p className="border-t border-border/70 pt-4 text-xs leading-5 text-muted-foreground">
+                {t("asb.overview.basis")
+                  .replace(
+                    "{rate}",
+                    formatPercentage(values.annualFinancingRate),
+                  )
+                  .replace(
+                    "{dividend}",
+                    formatPercentage(values.annualDividendRate),
+                  )}
+              </p>
             </section>
-          );
-        })}
 
-        <p className="text-muted-foreground text-sm leading-6">
-          {t("asb.disclaimer")}
-        </p>
-
-        <MetricGlossary />
-          </>
-        ) : (
-          <ResultsEmptyState />
-        )}
-      </div>
-    </div>
-  );
-}
-
-interface StrategyRankingTableProps {
-  comparison: AsbFinancingComparisonResult;
-}
-
-function StrategyRankingTable({
-  comparison,
-}: Readonly<StrategyRankingTableProps>) {
-  const t = useTranslations();
-  const rankedStrategies = ASB_STRATEGY_IDS.map((strategyId) => ({
-    strategyId,
-    netPosition: comparison.strategies[strategyId].netPosition,
-  })).sort((a, b) => b.netPosition - a.netPosition);
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-        {t("asb.ranking.heading")}
-      </p>
-      <p className="text-muted-foreground mt-2 text-sm leading-6">
-        {t("asb.ranking.description")}
-      </p>
-      <div className="mt-5 overflow-x-auto">
-        <table className="w-full min-w-[420px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="text-muted-foreground text-xs uppercase tracking-[0.14em]">
-              <th className="pb-3 pr-4 font-semibold">{t("asb.ranking.rank")}</th>
-              <th className="pb-3 pr-4 font-semibold">
-                {t("asb.ranking.strategy")}
-              </th>
-              <th className="pb-3 font-semibold">
-                {t("asb.ranking.finalProfit")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rankedStrategies.map(({ strategyId, netPosition }, index) => {
-              const rank = index + 1;
-              const isTopRank = rank === 1;
+            {ASB_STRATEGY_IDS.map((strategyId) => {
+              const summary = comparison.strategies[strategyId];
+              const isLeading = comparison.leadingStrategyId === strategyId;
 
               return (
-                <tr
+                <section
                   key={strategyId}
-                  className={
-                    isTopRank
-                      ? "bg-accent"
-                      : "border-t border-border"
-                  }
+                  className={`min-w-0 rounded-3xl border p-5 shadow-card sm:p-6 ${
+                    isLeading
+                      ? "border-success/30 bg-card"
+                      : "border-border bg-card"
+                  }`}
                 >
-                  <td className="py-3 pr-4">
-                    <span
-                      className={
-                        isTopRank
-                          ? "bg-primary rounded-full px-3 py-1 text-xs font-semibold text-primary-foreground"
-                          : "text-(--foreground) rounded-full border border-border px-3 py-1 text-xs font-semibold"
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                        {t(strategyLabelKeys[strategyId])}
+                      </p>
+                      <p className="mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
+                        {t(strategyDescriptionKeys[strategyId])}
+                      </p>
+                    </div>
+                    {isLeading ? (
+                      <span className="shrink-0 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success-foreground">
+                        {t("asb.leading")}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <MetricCard
+                      label={t("asb.metric.netProfit.term")}
+                      value={formatCurrency(summary.netProfit)}
+                      tone={
+                        summary.netProfit < 0
+                          ? "negative"
+                          : isLeading
+                            ? "positive"
+                            : "accent"
                       }
-                    >
-                      #{rank}
-                    </span>
-                  </td>
-                  <td className="text-(--foreground) py-3 pr-4 font-semibold">
-                    {t(strategyLabelKeys[strategyId])}
-                  </td>
-                  <td className="text-(--foreground) py-3 font-semibold">
-                    {formatCurrency(netPosition)}
-                  </td>
-                </tr>
+                    />
+                    <MetricCard
+                      label={t("asb.metric.netPosition.term")}
+                      value={formatCurrency(summary.netPosition)}
+                      tone="accent"
+                    />
+                    <MetricCard
+                      label={t("asb.metric.finalAsbValue.term")}
+                      value={formatCurrency(summary.finalAsbValue)}
+                    />
+                    <MetricCard
+                      label={t("asb.metric.cumulativeDividends.term")}
+                      value={formatCurrency(summary.cumulativeDividends)}
+                    />
+                    <MetricCard
+                      label={t("asb.metric.sideInvestmentValue.term")}
+                      value={formatCurrency(summary.finalSideInvestmentValue)}
+                    />
+                    {summary.unspentDividendReserve > 0 ? (
+                      <MetricCard
+                        label={t("asb.metric.unspentDividendReserve.term")}
+                        value={formatCurrency(summary.unspentDividendReserve)}
+                      />
+                    ) : null}
+                    <MetricCard
+                      label={t("asb.metric.cashPaidByYou.term")}
+                      value={formatCurrency(summary.cumulativeUserCashOutflow)}
+                    />
+                    <MetricCard
+                      label={t("asb.metric.totalCashCommitted.term")}
+                      value={formatCurrency(summary.totalCashCommitted)}
+                    />
+                    <MetricCard
+                      label={t("asb.metric.remainingLoanBalance.term")}
+                      value={formatCurrency(summary.remainingLoanBalance)}
+                    />
+                    <MetricCard
+                      label={t("asb.metric.surrenderValue.term")}
+                      value={
+                        strategyId === "direct-contribution"
+                          ? t("common.notApplicable")
+                          : formatCurrency(summary.surrenderValue)
+                      }
+                    />
+                  </div>
+                </section>
               );
             })}
-          </tbody>
-        </table>
+
+            <p className="px-1 text-xs leading-5 text-muted-foreground">
+              {t("asb.disclaimer")}
+            </p>
+
+            <MetricGlossary entries={metricDefinitionKeys} />
+          </>
+        ) : (
+          <ResultsInvalidState />
+        )}
       </div>
-    </section>
-  );
-}
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="text-primary cursor-pointer text-sm font-medium uppercase tracking-[0.2em]">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-(--foreground) text-sm font-semibold">
-                {t(termKey)}
-              </dt>
-              <dd className="text-muted-foreground mt-1 text-sm leading-6">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="bg-card min-w-0 rounded-3xl border border-border p-4">
-      <p className="text-muted-foreground text-sm leading-5">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
     </div>
   );
 }

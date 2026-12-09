@@ -76,22 +76,24 @@ The initial release uses one explicit projection model so all three strategies c
 
 - The annual dividend rate is fixed for the entire analysis horizon.
 - Dividends are projected and credited once per analysis year.
-- Each year's dividend is calculated from the projected ASB balance at the end of that year before dividend crediting.
+- For financed strategies where the full principal stays invested for all 12 months of each year, each year's dividend is calculated on the ASB balance held throughout the year.
+- For the direct ASB strategy where monthly contributions arrive at the end of each month, each year's dividend follows the ASNB monthly minimum balance average convention: the opening balance earns a full year's dividend, while the 12 end-of-month contributions earn a prorated average of `5.5 / 12` of the annual dividend rate (`(openingBalance + 5.5 * monthlyInstalment) * dividendRate`).
 - Once credited, dividends become part of the ASB balance for subsequent years unless the strategy explicitly redirects them.
 
 ### Side-Investment Model
 
 - Only the dividend-offset strategy produces a side investment; the other two strategies always show zero side-investment value.
 - The side investment receives a monthly contribution whenever the user's monthly allocated money is not needed in full to cover that month's instalment.
-- The annual side-investment return rate is fixed for the entire analysis horizon.
-- Side-investment growth is credited once per analysis year on the side-investment balance before crediting, using the same once-per-year crediting cadence as the ASB dividend model.
+- The annual side-investment return rate is fixed for the entire analysis horizon and applied monthly at the effective monthly rate `(1 + annualSideReturn)^(1 / 12) - 1` so an annual side-investment rate compares apples-to-apples with an annual ASB dividend rate while crediting time-weighted monthly growth on each deposit.
+- Any unspent dividend reserve remaining at the end of the analysis horizon (including the final year's credited dividend and any cumulative surplus when annual dividends exceed annual instalments) remains cash owned by the user and is included in `netPosition`.
 
 ### Surrender Value Model
 
 - Surrender value represents the equity a user would recover from the bank if the financing were terminated at the end of the analysis horizon, before adding any dividend or side-investment profit.
 - Surrender value is defined as financing principal minus the remaining loan balance at the end of the analysis horizon. It uses no other inputs and does not include dividends, side-investment value, or ASB balance growth.
 - Surrender value applies only to the compounding and dividend-offset strategies, since both involve financing. It is not applicable to the direct ASB strategy, which has no loan and therefore nothing to surrender.
-- Net position for a financed strategy is equal to surrender value plus that strategy's accumulated profit bucket (cumulative dividends reinvested in ASB for the compounding strategy, or final side-investment value for the dividend-offset strategy). This decomposition must hold exactly; a strategy's accumulated profit must never be counted both inside its ASB balance and again as a separate addition, since that would double-count the same dividends.
+- Net position (ending cash value after loan settlement) for a financed strategy is equal to surrender value plus that strategy's accumulated profit buckets (cumulative dividends reinvested in ASB for compounding, or final side-investment value plus unspent dividend reserve for dividend offset).
+- Net profit (true gain above total committed cash) is `netPosition - totalCashCommitted`, where `totalCashCommitted = monthlyInstalment * analysisHorizonYears * 12` is identical across all three strategies.
 
 ### Strategy-Specific Treatment
 

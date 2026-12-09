@@ -10,32 +10,34 @@ describe("RentVsBuyCalculator", () => {
     localStorage.clear();
   });
 
-  it("shows an empty results panel before calculating and the sections after", async () => {
-    const user = userEvent.setup();
-
+  it("shows live comparison overview, verdict, and charts immediately on load", () => {
     render(<RentVsBuyCalculator />);
-
-    expect(screen.getByText(/no results yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/comparison overview/i)).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: /compare rent and buy/i }),
-    );
 
     expect(screen.getByText(/comparison overview/i)).toBeInTheDocument();
     expect(screen.getByText(/^verdict$/i)).toBeInTheDocument();
     expect(screen.getByText(/yearly comparison/i)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /compare rent and buy/i }),
+      screen.getByRole("img", { name: /buyer equity vs renter portfolio/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /show yearly projection/i }),
     ).toBeInTheDocument();
   });
 
-  it("surfaces a field error when the comparison horizon exceeds the financing tenure", async () => {
+  it("keeps ownership costs collapsed by default and expands on click", async () => {
     const user = userEvent.setup();
+    render(<RentVsBuyCalculator />);
 
+    expect(
+      screen.queryByLabelText(/maintenance \(monthly\)/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /ownership costs/i }));
+
+    expect(screen.getByLabelText(/maintenance \(monthly\)/i)).toBeInTheDocument();
+  });
+
+  it("surfaces a field error live when the comparison horizon exceeds the financing tenure", async () => {
     render(<RentVsBuyCalculator />);
 
     fireEvent.change(screen.getByLabelText(/financing tenure/i), {
@@ -45,25 +47,19 @@ describe("RentVsBuyCalculator", () => {
       target: { value: "8" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /compare rent and buy/i }),
-    );
-
     expect(
       await screen.findByText(
         /comparison horizon cannot exceed the financing tenure/i,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/comparison overview/i)).not.toBeInTheDocument();
   });
 
-  it("updates the yearly table row count when the horizon changes", async () => {
+  it("updates the yearly table row count live when the horizon changes", async () => {
     const user = userEvent.setup();
 
     render(<RentVsBuyCalculator />);
 
-    await user.click(
-      screen.getByRole("button", { name: /compare rent and buy/i }),
-    );
     await user.click(
       screen.getByRole("button", { name: /show yearly projection/i }),
     );
@@ -74,9 +70,6 @@ describe("RentVsBuyCalculator", () => {
     fireEvent.change(screen.getByLabelText(/comparison horizon/i), {
       target: { value: "3" },
     });
-    await user.click(
-      screen.getByRole("button", { name: /compare rent and buy/i }),
-    );
 
     expect(within(table).getAllByRole("row")).toHaveLength(4); // header + 3 years
   });

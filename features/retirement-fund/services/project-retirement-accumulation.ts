@@ -27,10 +27,13 @@ export function projectRetirementAccumulation(
       ((values.employeeContributionRate + values.employerContributionRate) /
         100);
 
-    // Contributions accumulate monthly, then return is credited once at year-end.
+    // Prorated annual EPF dividend for end-of-month contributions:
+    // opening balance earns a full year's return while 12 monthly deposits
+    // average 5.5 months invested in the year they are contributed.
     const annualContributions = monthlyContribution * 12;
-    balance += annualContributions;
-    balance *= 1 + values.annualReturnRate / 100;
+    const dividendEarned =
+      (balance + 5.5 * monthlyContribution) * (values.annualReturnRate / 100);
+    balance += annualContributions + dividendEarned;
     totalContributions += annualContributions;
 
     yearlyProjection.push({

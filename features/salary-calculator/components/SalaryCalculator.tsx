@@ -1,19 +1,45 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React, { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
-import { NumericInput } from "@/components/NumericInput";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import {
+  FormHeaderBar,
+  FormSection,
+} from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ProjectionTableSection } from "@/components/calculator/ProjectionTable";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { TrendLineChart } from "@/components/calculator/TrendLineChart";
+import { VisualBreakdownBar } from "@/components/calculator/VisualBreakdownBar";
+import {
+  NumericInput,
+  OptionalNumericInput,
+} from "@/components/NumericInput";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createSalaryCalculatorFormSchema } from "@/features/salary-calculator/schemas/salary-calculator-form";
 import { createSalaryProjectionFormSchema } from "@/features/salary-calculator/schemas/salary-projection-form";
 import {
@@ -39,6 +65,7 @@ import { usePersistedState } from "@/hooks/use-persisted-state";
 import { createTranslator, type MessageKey } from "@/lib/i18n/messages";
 import { useTranslations } from "@/lib/i18n/use-i18n";
 import { formatCurrency } from "@/utils/format-currency";
+import { formatPercentage } from "@/utils/format-percentage";
 
 type FieldErrorMap = Partial<Record<keyof SalaryCalculatorFormValues, string>>;
 
@@ -98,7 +125,7 @@ interface SalaryProjectionPersistedState {
 
 const defaultProjectionPersistedState: SalaryProjectionPersistedState = {
   values: defaultProjectionValues,
-  computed: false,
+  computed: true,
 };
 
 const salaryCalculatorFormSchema = createSalaryCalculatorFormSchema(
@@ -136,10 +163,7 @@ function validateSalaryProjectionPersisted(
   return { values: parsed.data, computed: raw.computed };
 }
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "salary.metric.grossMonthlySalary.term",
     definitionKey: "salary.metric.grossMonthlySalary.definition",
@@ -178,84 +202,25 @@ const metricDefinitionKeys: ReadonlyArray<{
   },
 ];
 
-
 export function SalaryCalculator() {
   const t = useTranslations();
-  const [
-    values,
-    setValues,
-    { reset: resetMain, isHydrated: isMainHydrated, restored: restoredMain },
-  ] = usePersistedState(
+  const [values, setValues, { reset: resetMain }] = usePersistedState(
     BREAKDOWN_STORAGE_KEY,
     defaultValues,
     validateSalaryCalculatorForm,
   );
-  const [errors, setErrors] = useState<FieldErrorMap>({});
-  const [
-    projectionState,
-    setProjectionState,
-    { reset: resetProjection, isHydrated: isProjectionHydrated },
-  ] = usePersistedState(
-    PROJECTION_STORAGE_KEY,
-    defaultProjectionPersistedState,
-    validateSalaryProjectionPersisted,
-  );
-  const [projectionErrors, setProjectionErrors] = useState<ProjectionErrorMap>({});
-  const [projectionResult, setProjectionResult] =
-    useState<SalaryProjectionResult | null>(null);
+  const [projectionState, setProjectionState, { reset: resetProjection }] =
+    usePersistedState(
+      PROJECTION_STORAGE_KEY,
+      defaultProjectionPersistedState,
+      validateSalaryProjectionPersisted,
+    );
+  const [isProjectionTableOpen, setIsProjectionTableOpen] = useState(false);
 
   const projectionValues = projectionState.values;
-  const projectionComputed = projectionState.computed;
-
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [breakdown, setBreakdown] = useState<SalaryBreakdownResult | null>(
-    null,
-  );
-  const annualProjection: SalaryAnnualProjection | null = breakdown
-    ? calculateAnnualProjection(breakdown)
-    : null;
 
   const epfApplies =
-    values.workerCategory !== "foreign-worker" ||
-    values.foreignWorkerEpfOptIn;
-
-  const recomputedProjectionRef = useRef(false);
-  const recomputedBreakdownRef = useRef(false);
-
-  useEffect(() => {
-    if (!isMainHydrated || recomputedBreakdownRef.current) {
-      return;
-    }
-
-    recomputedBreakdownRef.current = true;
-
-    if (restoredMain) {
-      setBreakdown(calculateSalaryBreakdown(values));
-    }
-  }, [isMainHydrated, restoredMain, values]);
-
-  useEffect(() => {
-    if (
-      !isMainHydrated ||
-      !isProjectionHydrated ||
-      recomputedProjectionRef.current
-    ) {
-      return;
-    }
-
-    recomputedProjectionRef.current = true;
-
-    if (projectionComputed) {
-      setProjectionResult(projectSalary(values, projectionValues));
-    }
-  }, [
-    isMainHydrated,
-    isProjectionHydrated,
-    projectionComputed,
-    values,
-    projectionValues,
-  ]);
+    values.workerCategory !== "foreign-worker" || values.foreignWorkerEpfOptIn;
 
   function handleValueChange<K extends keyof SalaryCalculatorFormValues>(
     key: K,
@@ -267,46 +232,12 @@ export function SalaryCalculator() {
     }));
   }
 
-  function handleReset() {
-    resetMain();
-    setErrors({});
-    setBreakdown(null);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const parsedValues = createSalaryCalculatorFormSchema(t).safeParse(values);
-
-    if (!parsedValues.success) {
-      const nextErrors: FieldErrorMap = {};
-
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof SalaryCalculatorFormValues
-          | undefined;
-
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
-
-      setErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setBreakdown(null);
-      return;
-    }
-
-    setErrors({});
-    setBreakdown(calculateSalaryBreakdown(parsedValues.data));
-  }
-
   function handleProjectionChange<K extends keyof SalaryProjectionFormValues>(
     key: K,
     nextValue: SalaryProjectionFormValues[K],
   ) {
     setProjectionState((currentState) => ({
-      ...currentState,
+      computed: true,
       values: { ...currentState.values, [key]: nextValue },
     }));
   }
@@ -317,11 +248,12 @@ export function SalaryCalculator() {
     nextValue: OneOffIncrement[keyof OneOffIncrement],
   ) {
     setProjectionState((currentState) => ({
-      ...currentState,
+      computed: true,
       values: {
         ...currentState.values,
         oneOffIncrements: currentState.values.oneOffIncrements.map(
-          (oneOff, i) => (i === index ? { ...oneOff, [key]: nextValue } : oneOff),
+          (oneOff, i) =>
+            i === index ? { ...oneOff, [key]: nextValue } : oneOff,
         ),
       },
     }));
@@ -329,7 +261,7 @@ export function SalaryCalculator() {
 
   function handleAddOneOff() {
     setProjectionState((currentState) => ({
-      ...currentState,
+      computed: true,
       values: {
         ...currentState.values,
         oneOffIncrements: [
@@ -342,7 +274,7 @@ export function SalaryCalculator() {
 
   function handleRemoveOneOff(index: number) {
     setProjectionState((currentState) => ({
-      ...currentState,
+      computed: true,
       values: {
         ...currentState.values,
         oneOffIncrements: currentState.values.oneOffIncrements.filter(
@@ -352,777 +284,850 @@ export function SalaryCalculator() {
     }));
   }
 
-  function handleProjectionReset() {
-    resetProjection();
-    setProjectionErrors({});
-    setProjectionResult(null);
+  // Live synchronous validation and breakdown computation
+  const parsedMain = createSalaryCalculatorFormSchema(t).safeParse(values);
+  const errors: FieldErrorMap = {};
+  if (!parsedMain.success) {
+    parsedMain.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as
+        | keyof SalaryCalculatorFormValues
+        | undefined;
+      if (fieldName && !errors[fieldName]) {
+        errors[fieldName] = issue.message;
+      }
+    });
   }
 
-  function handleProjectionSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const breakdown: SalaryBreakdownResult | null = parsedMain.success
+    ? calculateSalaryBreakdown(parsedMain.data)
+    : null;
+  const annualProjection: SalaryAnnualProjection | null = breakdown
+    ? calculateAnnualProjection(breakdown)
+    : null;
 
-    const parsedValues = createSalaryProjectionFormSchema(t).safeParse(
-      projectionValues,
-    );
+  // Live synchronous validation and multi-year projection computation
+  const parsedProjection =
+    createSalaryProjectionFormSchema(t).safeParse(projectionValues);
+  const projectionErrors: ProjectionErrorMap = {};
+  if (!parsedProjection.success) {
+    parsedProjection.error.issues.forEach((issue) => {
+      const path = issue.path;
 
-    if (!parsedValues.success) {
-      const nextErrors: ProjectionErrorMap = {};
+      if (path[0] === "oneOffIncrements" && typeof path[1] === "number") {
+        const index = path[1];
+        const field = path[2];
 
-      parsedValues.error.issues.forEach((issue) => {
-        const path = issue.path;
-
-        if (path[0] === "oneOffIncrements" && typeof path[1] === "number") {
-          const index = path[1];
-          const field = path[2];
-
-          if (field === "year" || field === "type" || field === "value") {
-            if (!nextErrors.oneOffIncrements) {
-              nextErrors.oneOffIncrements = {};
-            }
-
-            const rowErrors = nextErrors.oneOffIncrements[index] ?? {};
-            rowErrors[field] = issue.message;
-            nextErrors.oneOffIncrements[index] = rowErrors;
+        if (field === "year" || field === "type" || field === "value") {
+          if (!projectionErrors.oneOffIncrements) {
+            projectionErrors.oneOffIncrements = {};
           }
-
-          return;
+          const rowErrors = projectionErrors.oneOffIncrements[index] ?? {};
+          rowErrors[field] = issue.message;
+          projectionErrors.oneOffIncrements[index] = rowErrors;
         }
+        return;
+      }
 
-        const fieldName = path[0] as ProjectionScalarField | undefined;
-
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
-
-      setProjectionErrors(nextErrors);
-      setProjectionResult(null);
-      setProjectionState((currentState) => ({
-        ...currentState,
-        computed: false,
-      }));
-      return;
-    }
-
-    setProjectionErrors({});
-    setProjectionResult(projectSalary(values, parsedValues.data));
-    setProjectionState((currentState) => ({
-      ...currentState,
-      computed: true,
-    }));
+      const fieldName = path[0] as ProjectionScalarField | undefined;
+      if (fieldName && !projectionErrors[fieldName]) {
+        projectionErrors[fieldName] = issue.message;
+      }
+    });
   }
+
+  const projectionResult: SalaryProjectionResult | null =
+    parsedMain.success && parsedProjection.success
+      ? projectSalary(parsedMain.data, parsedProjection.data)
+      : null;
+
+  const isMainCustomised =
+    JSON.stringify(values) !== JSON.stringify(defaultValues);
+  const isProjectionCustomised =
+    JSON.stringify(projectionValues) !==
+    JSON.stringify(defaultProjectionValues);
+
+  // Split deductions into visual bar buckets
+  const epfEmployeeAmount =
+    breakdown?.employeeDeductions.find(
+      (d) => d.labelKey === "salary.deduction.epfEmployee",
+    )?.employeeAmount ?? 0;
+  const pcbAmount =
+    breakdown?.employeeDeductions.find(
+      (d) => d.labelKey === "salary.deduction.pcb",
+    )?.employeeAmount ?? 0;
+  const otherDeductionsAmount = breakdown
+    ? breakdown.employeeDeductions
+        .filter(
+          (d) =>
+            d.labelKey !== "salary.deduction.epfEmployee" &&
+            d.labelKey !== "salary.deduction.pcb",
+        )
+        .reduce((sum, d) => sum + d.employeeAmount, 0)
+    : 0;
+
+  const takeHomeShare =
+    breakdown && breakdown.grossMonthlySalary > 0
+      ? formatPercentage(
+          (breakdown.netMonthlySalary / breakdown.grossMonthlySalary) * 100,
+        )
+      : "0.0%";
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
-      <form
-        noValidate
-        onSubmit={handleSubmit}
-        className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
-      >
-        <CalculatorField
-          errorMessage={errors.grossMonthlySalary}
-          helperText={t("salary.field.grossMonthlySalary.helper")}
-          inputId="grossMonthlySalary"
-          label={t("salary.field.grossMonthlySalary.label")}
-        >
-          <NumericInput
-            id="grossMonthlySalary"
-            name="grossMonthlySalary"
-            min="1"
-            step="100"
-            value={values.grossMonthlySalary}
-            onValueChange={(next) => handleValueChange("grossMonthlySalary", next)}
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-          />
-        </CalculatorField>
-
-        <CalculatorField
-          errorMessage={errors.workerCategory}
-          helperText={t("salary.field.workerCategory.helper")}
-          inputId="workerCategory"
-          label={t("salary.field.workerCategory.label")}
-        >
-          <div className="mt-2 grid gap-2">
-            {WORKER_CATEGORIES.map((category) => (
-              <label
-                key={category}
-                className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${
-                  values.workerCategory === category
-                    ? "border-primary bg-accent text-accent-foreground"
-                    : "border-border bg-card"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="workerCategory"
-                  value={category}
-                  checked={values.workerCategory === category}
-                  onChange={() =>
-                    handleValueChange("workerCategory", category as WorkerCategory)
-                  }
-                  className="sr-only"
-                />
-                <span className="font-semibold">
-                  {t(workerCategoryLabelKeys[category])}
-                </span>
-              </label>
-            ))}
-          </div>
-        </CalculatorField>
-
-        {values.workerCategory === "foreign-worker" ? (
-          <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
-            <input
-              type="checkbox"
-              checked={values.foreignWorkerEpfOptIn}
-              onChange={(event) =>
-                handleValueChange("foreignWorkerEpfOptIn", event.target.checked)
-              }
-              className="size-4 accent-primary"
-            />
-            <span className="font-semibold">{t("salary.epfOptIn")}</span>
-          </label>
-        ) : null}
-
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
-          <input
-            type="checkbox"
-            checked={values.lindung24OptIn}
-            onChange={(event) =>
-              handleValueChange("lindung24OptIn", event.target.checked)
-            }
-            className="size-4 accent-primary"
-          />
-          <div>
-            <span className="font-semibold">{t("salary.lindung24.label")}</span>
-            <p className="text-muted-foreground mt-1 text-xs leading-5">
-              {t("salary.lindung24.helper")}
-            </p>
-          </div>
-        </label>
-
-        {epfApplies ? (
-          <div className="grid gap-5 md:grid-cols-2">
-            <CalculatorField
-              errorMessage={errors.employeeEpfRate}
-              helperText={t("salary.field.employeeEpfRate.helper")}
-              inputId="employeeEpfRate"
-              label={t("salary.field.employeeEpfRate.label")}
-            >
-              <Input
-                id="employeeEpfRate"
-                name="employeeEpfRate"
-                type="number"
-                min="0"
-                max="100"
-                step="0.5"
-                value={values.employeeEpfRate ?? ""}
-                onChange={(event) =>
-                  handleValueChange(
-                    "employeeEpfRate",
-                    event.target.value === "" ? undefined : Number(event.target.value),
-                  )
-                }
-                placeholder={t("salary.placeholder.statutory")}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-
-            <CalculatorField
-              errorMessage={errors.employerEpfRate}
-              helperText={t("salary.field.employerEpfRate.helper")}
-              inputId="employerEpfRate"
-              label={t("salary.field.employerEpfRate.label")}
-            >
-              <Input
-                id="employerEpfRate"
-                name="employerEpfRate"
-                type="number"
-                min="0"
-                max="100"
-                step="0.5"
-                value={values.employerEpfRate ?? ""}
-                onChange={(event) =>
-                  handleValueChange(
-                    "employerEpfRate",
-                    event.target.value === "" ? undefined : Number(event.target.value),
-                  )
-                }
-                placeholder={t("salary.placeholder.statutory")}
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-              />
-            </CalculatorField>
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap gap-3 pt-2">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-          >
-            {t("salary.button.calculateBreakdown")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("common.reset")}
-          </Button>
-        </div>
-      </form>
-
-      <div className="grid min-w-0 gap-5">
-        {breakdown && annualProjection ? (
-          <>
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
-            {t("salary.breakdown.heading")}
-          </p>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            {t("salary.breakdown.basisPrefix")}{" "}
-            <span className="font-semibold text-(--foreground)">
-              {formatCurrency(values.grossMonthlySalary)}
-            </span>{" "}
-            {t("salary.breakdown.basisAs")}{" "}
-            <span className="font-semibold text-(--foreground)">
-              {t(workerCategoryLabelKeys[values.workerCategory]).toLowerCase()}
-            </span>
-            {values.workerCategory === "foreign-worker" && values.foreignWorkerEpfOptIn
-              ? t("salary.breakdown.epfOptedIn")
-              : ""}
-            {values.lindung24OptIn ? t("salary.breakdown.withLindung24") : ""}.
-          </p>
-
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <MetricCard
-              label={t("salary.metric.grossMonthlySalary.term")}
-              value={formatCurrency(breakdown.grossMonthlySalary)}
-            />
-            <MetricCard
-              label={t("salary.metric.netTakeHome.term")}
-              value={formatCurrency(breakdown.netMonthlySalary)}
-            />
-          </div>
-
-          <div className="mt-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {t("salary.breakdown.monthlyDeductions")}
-            </p>
-            <div className="mt-3 divide-y divide-border">
-              {breakdown.employeeDeductions.map((deduction) => (
-                <div
-                  key={deduction.labelKey}
-                  className="flex items-center justify-between py-2.5 text-sm"
-                >
-                  <span className="font-medium text-(--foreground)">
-                    {t(deduction.labelKey)}
-                  </span>
-                  <span className="tabular-nums text-(--foreground)">
-                    -{formatCurrency(deduction.employeeAmount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
-            {t("salary.employerCost.heading")}
-          </p>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <MetricCard
-              label={t("salary.employerCost.grossSalary")}
-              value={formatCurrency(breakdown.grossMonthlySalary)}
-            />
-            <MetricCard
-              label={t("salary.metric.totalEmployerCost.term")}
-              value={formatCurrency(breakdown.totalEmployerCost)}
-            />
-          </div>
-
-          <div className="mt-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {t("salary.employerCost.contributions")}
-            </p>
-            <div className="mt-3 divide-y divide-border">
-              {breakdown.employerContributions.map((contribution) => (
-                <div
-                  key={contribution.labelKey}
-                  className="flex items-center justify-between py-2.5 text-sm"
-                >
-                  <span className="font-medium text-(--foreground)">
-                    {t(contribution.labelKey)}
-                  </span>
-                  <span className="tabular-nums text-(--foreground)">
-                    {formatCurrency(contribution.employerAmount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-          <details>
-            <summary className="cursor-pointer text-sm font-medium uppercase tracking-[0.2em] text-primary">
-              {t("salary.annualised.heading")}
-            </summary>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <MetricCard
-                label={t("salary.annualised.netTakeHome")}
-                value={formatCurrency(annualProjection.netAnnualSalary)}
-              />
-              <MetricCard
-                label={t("salary.annualised.employerCost")}
-                value={formatCurrency(annualProjection.totalEmployerCost)}
-              />
-            </div>
-
-            <div className="mt-5 grid gap-5 md:grid-cols-2">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  {t("salary.annualised.deductions")}
-                </p>
-                <div className="mt-3 divide-y divide-border">
-                  {annualProjection.employeeDeductions.map((d) => (
-                    <div
-                      key={d.labelKey}
-                      className="flex items-center justify-between py-2.5 text-sm"
-                    >
-                      <span className="font-medium text-(--foreground)">
-                        {t(d.labelKey)}
-                      </span>
-                      <span className="tabular-nums text-(--foreground)">
-                        -{formatCurrency(d.employeeAmount)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  {t("salary.annualised.employerContributions")}
-                </p>
-                <div className="mt-3 divide-y divide-border">
-                  {annualProjection.employerContributions.map((c) => (
-                    <div
-                      key={c.labelKey}
-                      className="flex items-center justify-between py-2.5 text-sm"
-                    >
-                      <span className="font-medium text-(--foreground)">
-                        {t(c.labelKey)}
-                      </span>
-                      <span className="tabular-nums text-(--foreground)">
-                        {formatCurrency(c.employerAmount)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </details>
-        </section>
-
-        <p className="text-sm leading-6 text-muted-foreground">
-          {t("salary.disclaimer")}
-        </p>
-
-        <MetricGlossary />
-          </>
-        ) : (
-          <ResultsEmptyState />
-        )}
-      </div>
-
-      <section className="lg:col-span-2 min-w-0 overflow-hidden rounded-3xl border border-border bg-card/75 divide-y divide-border">
+    <div className="grid gap-10">
+      <div className="grid gap-7 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start">
         <form
           noValidate
-          onSubmit={handleProjectionSubmit}
-          className="grid min-w-0 gap-4 p-4 sm:p-6"
+          onSubmit={(event) => event.preventDefault()}
+          className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
         >
-        <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
-          {t("salary.projection.heading")}
-        </p>
+          <FormHeaderBar isCustomised={isMainCustomised} onReset={resetMain} />
 
-        <CalculatorField
-          errorMessage={projectionErrors.projectionYears}
-          helperText={t("salary.projection.years.helper")}
-          inputId="projectionYears"
-          label={t("salary.projection.years.label")}
-        >
-          <NumericInput
-            id="projectionYears"
-            name="projectionYears"
-            min="1"
-            max="40"
-            step="1"
-            value={projectionValues.projectionYears}
-            onValueChange={(next) =>
-              handleProjectionChange("projectionYears", next)
-            }
-            className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-          />
-        </CalculatorField>
+          <FormSection title={t("salary.section.basics")}>
+            <CalculatorField
+              errorMessage={errors.grossMonthlySalary}
+              helperText={t("salary.field.grossMonthlySalary.helper")}
+              inputId="grossMonthlySalary"
+              label={t("salary.field.grossMonthlySalary.label")}
+            >
+              <NumericInput
+                id="grossMonthlySalary"
+                name="grossMonthlySalary"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="1"
+                step="100"
+                hasError={Boolean(errors.grossMonthlySalary)}
+                value={values.grossMonthlySalary}
+                onValueChange={(next) =>
+                  handleValueChange("grossMonthlySalary", next)
+                }
+                presets={[
+                  { label: "RM 3,500", value: 3500 },
+                  { label: "RM 5,000", value: 5000 },
+                  { label: "RM 8,000", value: 8000 },
+                  { label: "RM 12,000", value: 12000 },
+                ]}
+              />
+            </CalculatorField>
 
-        <div>
-          <SegmentedControl
-            label={t("salary.projection.incrementMode")}
-            onValueChange={(next) =>
-              handleProjectionChange(
-                "incrementMode",
-                next as typeof projectionValues.incrementMode,
-              )
-            }
-            options={SALARY_INCREMENT_MODES.map((mode) => ({
-              label: t(incrementModeLabelKeys[mode]),
-              value: mode,
-            }))}
-            value={projectionValues.incrementMode}
-          />
-          {projectionErrors.incrementMode ? (
-            <p className="mt-1 text-sm font-medium text-destructive">
-              {projectionErrors.incrementMode}
-            </p>
-          ) : null}
-        </div>
-
-        {projectionValues.incrementMode === "percentage" ? (
-          <CalculatorField
-            errorMessage={projectionErrors.annualIncrementRate}
-            helperText={t("salary.projection.annualIncrementRate.helper")}
-            inputId="annualIncrementRate"
-            label={t("salary.projection.annualIncrementRate.label")}
-          >
-            <NumericInput
-              id="annualIncrementRate"
-              name="annualIncrementRate"
-              min="0"
-              step="0.1"
-              value={projectionValues.annualIncrementRate}
-              onValueChange={(next) =>
-                handleProjectionChange("annualIncrementRate", next)
-              }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        ) : null}
-
-        {projectionValues.incrementMode === "fixed-amount" ? (
-          <CalculatorField
-            errorMessage={projectionErrors.fixedAnnualIncrement}
-            helperText={t("salary.projection.fixedAnnualIncrement.helper")}
-            inputId="fixedAnnualIncrement"
-            label={t("salary.projection.fixedAnnualIncrement.label")}
-          >
-            <NumericInput
-              id="fixedAnnualIncrement"
-              name="fixedAnnualIncrement"
-              min="0"
-              step="100"
-              value={projectionValues.fixedAnnualIncrement}
-              onValueChange={(next) =>
-                handleProjectionChange("fixedAnnualIncrement", next)
-              }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-            />
-          </CalculatorField>
-        ) : null}
-
-        <div>
-          <p className="font-semibold text-(--foreground)">
-            {t("salary.projection.oneOff")}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("salary.projection.oneOffHelper")}
-          </p>
-
-          {projectionValues.oneOffIncrements.length > 0 ? (
-            <div className="mt-3 grid gap-3">
-              {projectionValues.oneOffIncrements.map((oneOff, index) => (
-                <div
-                  key={index}
-                  className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-                >
-                  <div>
-                    <Label
-                      htmlFor={`oneOff-${index}-year`}
-                      className="font-semibold text-(--foreground)"
-                    >
-                      {t("salary.projection.year")}
-                    </Label>
-                    <NumericInput
-                      id={`oneOff-${index}-year`}
-                      name={`oneOff-${index}-year`}
-                      min="1"
-                      step="1"
-                      value={oneOff.year}
-                      onValueChange={(next) =>
-                        handleOneOffChange(index, "year", next)
-                      }
-                      className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-                    />
-                    {projectionErrors.oneOffIncrements?.[index]?.year ? (
-                      <p className="mt-1 text-sm font-medium text-destructive">
-                        {projectionErrors.oneOffIncrements[index].year}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div>
-                    <Label
-                      htmlFor={`oneOff-${index}-type`}
-                      className="font-semibold text-(--foreground)"
-                    >
-                      {t("salary.projection.type")}
-                    </Label>
-                    <select
-                      id={`oneOff-${index}-type`}
-                      name={`oneOff-${index}-type`}
-                      value={oneOff.type}
-                      onChange={(event) =>
-                        handleOneOffChange(
-                          index,
-                          "type",
-                          event.target.value as OneOffIncrementType,
-                        )
-                      }
-                      className="mt-2 h-auto w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm shadow-none md:text-base"
-                    >
-                      {ONE_OFF_INCREMENT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {t(oneOffTypeLabelKeys[type])}
-                        </option>
-                      ))}
-                    </select>
-                    {projectionErrors.oneOffIncrements?.[index]?.type ? (
-                      <p className="mt-1 text-sm font-medium text-destructive">
-                        {projectionErrors.oneOffIncrements[index].type}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div>
-                    <Label
-                      htmlFor={`oneOff-${index}-value`}
-                      className="font-semibold text-(--foreground)"
-                    >
-                      {t("salary.projection.value")}
-                    </Label>
-                    <NumericInput
-                      id={`oneOff-${index}-value`}
-                      name={`oneOff-${index}-value`}
-                      min="0"
-                      step="100"
-                      value={oneOff.value}
-                      onValueChange={(next) =>
-                        handleOneOffChange(index, "value", next)
-                      }
-                      className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
-                    />
-                    {projectionErrors.oneOffIncrements?.[index]?.value ? (
-                      <p className="mt-1 text-sm font-medium text-destructive">
-                        {projectionErrors.oneOffIncrements[index].value}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleRemoveOneOff(index)}
-                    aria-label={t("salary.projection.removeOneOffAria").replace(
-                      "{index}",
-                      String(index + 1),
-                    )}
-                    className="h-auto rounded-full border-border bg-card px-4 py-2 text-sm font-medium text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-                  >
-                    {t("salary.projection.remove")}
-                  </Button>
-                </div>
-              ))}
+            <div>
+              <SegmentedControl
+                label={t("salary.field.workerCategory.label")}
+                onValueChange={(next) =>
+                  handleValueChange("workerCategory", next as WorkerCategory)
+                }
+                options={WORKER_CATEGORIES.map((category) => ({
+                  label: t(workerCategoryLabelKeys[category]),
+                  value: category,
+                }))}
+                value={values.workerCategory}
+              />
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {t("salary.field.workerCategory.helper")}
+              </p>
             </div>
+
+            {values.workerCategory === "foreign-worker" ? (
+              <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+                <input
+                  type="checkbox"
+                  checked={values.foreignWorkerEpfOptIn}
+                  onChange={(event) =>
+                    handleValueChange(
+                      "foreignWorkerEpfOptIn",
+                      event.target.checked,
+                    )
+                  }
+                  className="size-4 accent-primary"
+                />
+                <span className="font-semibold text-foreground">
+                  {t("salary.epfOptIn")}
+                </span>
+              </label>
+            ) : null}
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface-subtle/60 px-4 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background">
+              <input
+                type="checkbox"
+                checked={values.lindung24OptIn}
+                onChange={(event) =>
+                  handleValueChange("lindung24OptIn", event.target.checked)
+                }
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <div>
+                <span className="font-semibold text-foreground">
+                  {t("salary.lindung24.label")}
+                </span>
+                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                  {t("salary.lindung24.helper")}
+                </p>
+              </div>
+            </label>
+          </FormSection>
+
+          {epfApplies ? (
+            <FormSection title={t("salary.section.epfOverrides")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CalculatorField
+                  errorMessage={errors.employeeEpfRate}
+                  helperText={t("salary.field.employeeEpfRate.helper")}
+                  inputId="employeeEpfRate"
+                  label={t("salary.field.employeeEpfRate.label")}
+                >
+                  <OptionalNumericInput
+                    id="employeeEpfRate"
+                    name="employeeEpfRate"
+                    suffix={t("common.unit.percent")}
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    hasError={Boolean(errors.employeeEpfRate)}
+                    value={values.employeeEpfRate}
+                    onValueChange={(next) =>
+                      handleValueChange("employeeEpfRate", next)
+                    }
+                    placeholder={t("salary.placeholder.statutory")}
+                    presets={[
+                      { label: "9%", value: 9 },
+                      { label: "11%", value: 11 },
+                    ]}
+                  />
+                </CalculatorField>
+
+                <CalculatorField
+                  errorMessage={errors.employerEpfRate}
+                  helperText={t("salary.field.employerEpfRate.helper")}
+                  inputId="employerEpfRate"
+                  label={t("salary.field.employerEpfRate.label")}
+                >
+                  <OptionalNumericInput
+                    id="employerEpfRate"
+                    name="employerEpfRate"
+                    suffix={t("common.unit.percent")}
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    hasError={Boolean(errors.employerEpfRate)}
+                    value={values.employerEpfRate}
+                    onValueChange={(next) =>
+                      handleValueChange("employerEpfRate", next)
+                    }
+                    placeholder={t("salary.placeholder.statutory")}
+                    presets={[
+                      { label: "12%", value: 12 },
+                      { label: "13%", value: 13 },
+                    ]}
+                  />
+                </CalculatorField>
+              </div>
+            </FormSection>
           ) : null}
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleAddOneOff}
-            className="mt-3 h-auto rounded-full border-border bg-card px-4 py-2 text-sm font-medium text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("salary.projection.addOneOff")}
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap gap-3 pt-1">
-          <Button
-            type="submit"
-            className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-          >
-            {t("salary.projection.calculate")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleProjectionReset}
-            className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-          >
-            {t("salary.projection.reset")}
-          </Button>
-        </div>
         </form>
 
-        {projectionResult ? (
-          <>
-            <div className="p-6">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <MetricCard
-                  label={t("salary.projection.finalGross")}
-                  value={formatCurrency(projectionResult.finalGrossMonthlySalary)}
+        <div className="grid min-w-0 gap-5">
+          {breakdown && annualProjection ? (
+            <>
+              <HeroMetricCard
+                tone="positive"
+                eyebrow={t("salary.breakdown.heading")}
+                label={t("salary.metric.netTakeHome.term")}
+                value={formatCurrency(breakdown.netMonthlySalary)}
+                badge={t("salary.hero.takeHomeShare").replace(
+                  "{pct}",
+                  takeHomeShare,
+                )}
+                subtitle={`${t("salary.breakdown.basisPrefix")} ${formatCurrency(values.grossMonthlySalary)} ${t("salary.breakdown.basisAs")} ${t(workerCategoryLabelKeys[values.workerCategory]).toLowerCase()}${values.workerCategory === "foreign-worker" && values.foreignWorkerEpfOptIn ? t("salary.breakdown.epfOptedIn") : ""}${values.lindung24OptIn ? t("salary.breakdown.withLindung24") : ""}.`}
+                highlights={[
+                  {
+                    label: t("salary.metric.grossMonthlySalary.term"),
+                    value: formatCurrency(breakdown.grossMonthlySalary),
+                  },
+                  {
+                    label: t("salary.annualised.netTakeHome"),
+                    value: formatCurrency(annualProjection.netAnnualSalary),
+                  },
+                ]}
+              />
+
+              <section className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                <VisualBreakdownBar
+                  title={t("salary.chart.breakdownTitle")}
+                  segments={[
+                    {
+                      label: t("salary.chart.netPay"),
+                      value: breakdown.netMonthlySalary,
+                      formattedValue: formatCurrency(
+                        breakdown.netMonthlySalary,
+                      ),
+                      color: "chart-2",
+                    },
+                    ...(epfEmployeeAmount > 0
+                      ? [
+                          {
+                            label: t("salary.chart.epf"),
+                            value: epfEmployeeAmount,
+                            formattedValue: formatCurrency(epfEmployeeAmount),
+                            color: "chart-1" as const,
+                          },
+                        ]
+                      : []),
+                    ...(pcbAmount > 0
+                      ? [
+                          {
+                            label: t("salary.chart.pcb"),
+                            value: pcbAmount,
+                            formattedValue: formatCurrency(pcbAmount),
+                            color: "chart-4" as const,
+                          },
+                        ]
+                      : []),
+                    ...(otherDeductionsAmount > 0
+                      ? [
+                          {
+                            label: t("salary.chart.otherDeductions"),
+                            value: otherDeductionsAmount,
+                            formattedValue: formatCurrency(
+                              otherDeductionsAmount,
+                            ),
+                            color: "chart-3" as const,
+                          },
+                        ]
+                      : []),
+                  ]}
                 />
-                <MetricCard
-                  label={t("salary.projection.finalNet")}
-                  value={formatCurrency(projectionResult.finalNetMonthlySalary)}
-                />
-                <MetricCard
-                  label={t("salary.projection.cumulativeNet")}
-                  value={formatCurrency(projectionResult.cumulativeNetSalary)}
-                />
-                <MetricCard
-                  label={t("salary.projection.cumulativeEmployerCost")}
-                  value={formatCurrency(projectionResult.cumulativeEmployerCost)}
-                />
+
+                <div className="border-t border-border/70 pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {t("salary.breakdown.monthlyDeductions")}
+                  </p>
+                  <div className="mt-2.5 divide-y divide-border/70">
+                    {breakdown.employeeDeductions.map((deduction) => (
+                      <div
+                        key={deduction.labelKey}
+                        className="flex items-center justify-between py-2.5 text-sm"
+                      >
+                        <span className="font-medium text-foreground">
+                          {t(deduction.labelKey)}
+                        </span>
+                        <span className="font-semibold tabular-nums text-destructive-soft-foreground">
+                          -{formatCurrency(deduction.employeeAmount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                  {t("salary.employerCost.heading")}
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <MetricCard
+                    label={t("salary.employerCost.grossSalary")}
+                    value={formatCurrency(breakdown.grossMonthlySalary)}
+                  />
+                  <MetricCard
+                    label={t("salary.metric.totalEmployerCost.term")}
+                    value={formatCurrency(breakdown.totalEmployerCost)}
+                    tone="accent"
+                  />
+                </div>
+
+                <div className="mt-4 border-t border-border/70 pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                    {t("salary.employerCost.contributions")}
+                  </p>
+                  <div className="mt-2.5 divide-y divide-border/70">
+                    {breakdown.employerContributions.map((contribution) => (
+                      <div
+                        key={contribution.labelKey}
+                        className="flex items-center justify-between py-2.5 text-sm"
+                      >
+                        <span className="font-medium text-foreground">
+                          {t(contribution.labelKey)}
+                        </span>
+                        <span className="font-semibold tabular-nums text-foreground">
+                          {formatCurrency(contribution.employerAmount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <section className="min-w-0 rounded-3xl border border-border bg-card px-5 py-1 shadow-card sm:px-6">
+                <Accordion type="single" collapsible>
+                  <AccordionItem value="annualised" className="border-b-0">
+                    <AccordionTrigger className="rounded-xl py-4 text-sm font-semibold text-foreground hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                      {t("salary.annualised.heading")}
+                    </AccordionTrigger>
+                    <AccordionContent className="pb-5 pt-1">
+                      <div className="grid gap-3 border-t border-border/70 pt-4 sm:grid-cols-2">
+                        <MetricCard
+                          label={t("salary.annualised.netTakeHome")}
+                          value={formatCurrency(
+                            annualProjection.netAnnualSalary,
+                          )}
+                          tone="positive"
+                        />
+                        <MetricCard
+                          label={t("salary.annualised.employerCost")}
+                          value={formatCurrency(
+                            annualProjection.totalEmployerCost,
+                          )}
+                          tone="accent"
+                        />
+                      </div>
+
+                      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                            {t("salary.annualised.deductions")}
+                          </p>
+                          <div className="mt-2.5 divide-y divide-border/70">
+                            {annualProjection.employeeDeductions.map((d) => (
+                              <div
+                                key={d.labelKey}
+                                className="flex items-center justify-between py-2 text-sm"
+                              >
+                                <span className="font-medium text-foreground">
+                                  {t(d.labelKey)}
+                                </span>
+                                <span className="tabular-nums text-destructive-soft-foreground">
+                                  -{formatCurrency(d.employeeAmount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                            {t("salary.annualised.employerContributions")}
+                          </p>
+                          <div className="mt-2.5 divide-y divide-border/70">
+                            {annualProjection.employerContributions.map((c) => (
+                              <div
+                                key={c.labelKey}
+                                className="flex items-center justify-between py-2 text-sm"
+                              >
+                                <span className="font-medium text-foreground">
+                                  {t(c.labelKey)}
+                                </span>
+                                <span className="tabular-nums text-foreground">
+                                  {formatCurrency(c.employerAmount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </section>
+
+              <p className="px-1 text-xs leading-5 text-muted-foreground">
+                {t("salary.disclaimer")}
+              </p>
+
+              <MetricGlossary entries={metricDefinitionKeys} />
+            </>
+          ) : (
+            <ResultsInvalidState />
+          )}
+        </div>
+      </div>
+
+      <section className="grid gap-7 border-t border-border pt-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start">
+        <form
+          noValidate
+          onSubmit={(event) => event.preventDefault()}
+          className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
+        >
+          <FormHeaderBar
+            title={t("salary.projection.heading")}
+            isCustomised={isProjectionCustomised}
+            onReset={resetProjection}
+            resetLabel={t("salary.projection.reset")}
+          />
+
+          <CalculatorField
+            errorMessage={projectionErrors.projectionYears}
+            helperText={t("salary.projection.years.helper")}
+            inputId="projectionYears"
+            label={t("salary.projection.years.label")}
+          >
+            <NumericInput
+              id="projectionYears"
+              name="projectionYears"
+              suffix={t("common.unit.years")}
+              min="1"
+              max="40"
+              step="1"
+              hasError={Boolean(projectionErrors.projectionYears)}
+              value={projectionValues.projectionYears}
+              onValueChange={(next) =>
+                handleProjectionChange("projectionYears", next)
+              }
+              presets={[
+                { label: `5 ${t("common.unit.years")}`, value: 5 },
+                { label: `10 ${t("common.unit.years")}`, value: 10 },
+                { label: `20 ${t("common.unit.years")}`, value: 20 },
+              ]}
+            />
+          </CalculatorField>
+
+          <div>
+            <SegmentedControl
+              label={t("salary.projection.incrementMode")}
+              onValueChange={(next) =>
+                handleProjectionChange(
+                  "incrementMode",
+                  next as typeof projectionValues.incrementMode,
+                )
+              }
+              options={SALARY_INCREMENT_MODES.map((mode) => ({
+                label: t(incrementModeLabelKeys[mode]),
+                value: mode,
+              }))}
+              value={projectionValues.incrementMode}
+            />
+            {projectionErrors.incrementMode ? (
+              <p
+                role="alert"
+                className="mt-1.5 text-xs font-medium text-destructive-soft-foreground"
+              >
+                {projectionErrors.incrementMode}
+              </p>
+            ) : null}
+          </div>
+
+          {projectionValues.incrementMode === "percentage" ? (
+            <CalculatorField
+              errorMessage={projectionErrors.annualIncrementRate}
+              helperText={t("salary.projection.annualIncrementRate.helper")}
+              inputId="annualIncrementRate"
+              label={t("salary.projection.annualIncrementRate.label")}
+            >
+              <NumericInput
+                id="annualIncrementRate"
+                name="annualIncrementRate"
+                suffix={t("common.unit.percent")}
+                min="0"
+                step="0.1"
+                hasError={Boolean(projectionErrors.annualIncrementRate)}
+                value={projectionValues.annualIncrementRate}
+                onValueChange={(next) =>
+                  handleProjectionChange("annualIncrementRate", next)
+                }
+                presets={[
+                  { label: "3%", value: 3 },
+                  { label: "5%", value: 5 },
+                  { label: "8%", value: 8 },
+                ]}
+              />
+            </CalculatorField>
+          ) : null}
+
+          {projectionValues.incrementMode === "fixed-amount" ? (
+            <CalculatorField
+              errorMessage={projectionErrors.fixedAnnualIncrement}
+              helperText={t("salary.projection.fixedAnnualIncrement.helper")}
+              inputId="fixedAnnualIncrement"
+              label={t("salary.projection.fixedAnnualIncrement.label")}
+            >
+              <NumericInput
+                id="fixedAnnualIncrement"
+                name="fixedAnnualIncrement"
+                prefix={t("common.unit.rm")}
+                formatThousands
+                min="0"
+                step="100"
+                hasError={Boolean(projectionErrors.fixedAnnualIncrement)}
+                value={projectionValues.fixedAnnualIncrement}
+                onValueChange={(next) =>
+                  handleProjectionChange("fixedAnnualIncrement", next)
+                }
+              />
+            </CalculatorField>
+          ) : null}
+
+          <div className="border-t border-border/70 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {t("salary.projection.oneOff")}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t("salary.projection.oneOffHelper")}
+                </p>
               </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleAddOneOff}
+                className="gap-1.5 rounded-full text-xs font-semibold"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span>{t("salary.projection.addOneOff")}</span>
+              </Button>
             </div>
 
-            <div className="p-6">
-              <details>
-                <summary className="cursor-pointer text-sm font-medium uppercase tracking-[0.2em] text-primary">
-                  {t("salary.projection.yearlyHeading")}
-                </summary>
-                <div className="mt-4 overflow-x-auto">
-                <table className="min-w-full border-separate border-spacing-y-2 text-left text-sm">
-                  <thead>
-                    <tr className="text-muted-foreground">
-                      <th className="pb-2 pr-4 font-medium">
+            {projectionValues.oneOffIncrements.length > 0 ? (
+              <div className="mt-3.5 grid gap-3">
+                {projectionValues.oneOffIncrements.map((oneOff, index) => (
+                  <div
+                    key={index}
+                    className="grid gap-3 rounded-2xl border border-border bg-surface-subtle/60 p-3.5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                  >
+                    <div>
+                      <Label
+                        htmlFor={`oneOff-${index}-year`}
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        {t("salary.projection.year")}
+                      </Label>
+                      <NumericInput
+                        id={`oneOff-${index}-year`}
+                        name={`oneOff-${index}-year`}
+                        min="1"
+                        step="1"
+                        hasError={Boolean(
+                          projectionErrors.oneOffIncrements?.[index]?.year,
+                        )}
+                        value={oneOff.year}
+                        onValueChange={(next) =>
+                          handleOneOffChange(index, "year", next)
+                        }
+                      />
+                      {projectionErrors.oneOffIncrements?.[index]?.year ? (
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs font-medium text-destructive-soft-foreground"
+                        >
+                          {projectionErrors.oneOffIncrements[index].year}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div>
+                      <Label
+                        htmlFor={`oneOff-${index}-type`}
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        {t("salary.projection.type")}
+                      </Label>
+                      <div className="mt-1.5">
+                        <Select
+                          value={oneOff.type}
+                          onValueChange={(next) =>
+                            handleOneOffChange(
+                              index,
+                              "type",
+                              next as OneOffIncrementType,
+                            )
+                          }
+                        >
+                          <SelectTrigger
+                            id={`oneOff-${index}-type`}
+                            className="h-[46px] w-full rounded-2xl border-input bg-card px-3.5 text-sm shadow-none"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ONE_OFF_INCREMENT_TYPES.map((type) => (
+                              <SelectItem key={type} value={type}>
+                                {t(oneOffTypeLabelKeys[type])}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label
+                        htmlFor={`oneOff-${index}-value`}
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        {t("salary.projection.value")}
+                      </Label>
+                      <NumericInput
+                        id={`oneOff-${index}-value`}
+                        name={`oneOff-${index}-value`}
+                        prefix={
+                          oneOff.type === "amount"
+                            ? t("common.unit.rm")
+                            : undefined
+                        }
+                        suffix={
+                          oneOff.type === "percentage"
+                            ? t("common.unit.percent")
+                            : undefined
+                        }
+                        formatThousands={oneOff.type === "amount"}
+                        min="0"
+                        step={oneOff.type === "amount" ? "100" : "1"}
+                        hasError={Boolean(
+                          projectionErrors.oneOffIncrements?.[index]?.value,
+                        )}
+                        value={oneOff.value}
+                        onValueChange={(next) =>
+                          handleOneOffChange(index, "value", next)
+                        }
+                      />
+                      {projectionErrors.oneOffIncrements?.[index]?.value ? (
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs font-medium text-destructive-soft-foreground"
+                        >
+                          {projectionErrors.oneOffIncrements[index].value}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleRemoveOneOff(index)}
+                      aria-label={t(
+                        "salary.projection.removeOneOffAria",
+                      ).replace("{index}", String(index + 1))}
+                      className="size-10 rounded-full text-muted-foreground hover:bg-destructive-soft hover:text-destructive-soft-foreground"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </form>
+
+        <div className="grid min-w-0 gap-5">
+          {projectionResult ? (
+            <>
+              <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <MetricCard
+                    label={t("salary.projection.finalGross")}
+                    value={formatCurrency(
+                      projectionResult.finalGrossMonthlySalary,
+                    )}
+                  />
+                  <MetricCard
+                    label={t("salary.projection.finalNet")}
+                    value={formatCurrency(
+                      projectionResult.finalNetMonthlySalary,
+                    )}
+                    tone="positive"
+                  />
+                  <MetricCard
+                    label={t("salary.projection.cumulativeNet")}
+                    value={formatCurrency(projectionResult.cumulativeNetSalary)}
+                    tone="accent"
+                  />
+                  <MetricCard
+                    label={t("salary.projection.cumulativeEmployerCost")}
+                    value={formatCurrency(
+                      projectionResult.cumulativeEmployerCost,
+                    )}
+                  />
+                </div>
+
+                {projectionResult.yearlyProjection.length >= 2 ? (
+                  <div className="border-t border-border/70 pt-5">
+                    <TrendLineChart
+                      title={t("salary.chart.projectionTitle")}
+                      labels={projectionResult.yearlyProjection.map((row) =>
+                        t("period.year").replace("{n}", String(row.year)),
+                      )}
+                      series={[
+                        {
+                          id: "gross",
+                          label: t("salary.projection.table.grossMonthlySalary"),
+                          color: "chart-1",
+                          values: projectionResult.yearlyProjection.map(
+                            (row) => row.grossMonthlySalary,
+                          ),
+                        },
+                        {
+                          id: "net",
+                          label: t("salary.projection.table.netMonthlySalary"),
+                          color: "chart-2",
+                          values: projectionResult.yearlyProjection.map(
+                            (row) => row.netMonthlySalary,
+                          ),
+                          fillArea: true,
+                        },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </section>
+
+              <ProjectionTableSection
+                eyebrow={t("salary.projection.heading")}
+                heading={t("salary.projection.yearlyHeading")}
+                isOpen={isProjectionTableOpen}
+                onToggle={() => setIsProjectionTableOpen((prev) => !prev)}
+                toggleAriaLabel={
+                  isProjectionTableOpen
+                    ? t("common.hideYearlyProjection")
+                    : t("common.showYearlyProjection")
+                }
+              >
+                <table className="min-w-full border-collapse text-left text-sm">
+                  <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm">
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      <th className="px-4 py-3">
                         {t("salary.projection.table.year")}
                       </th>
-                      <th className="pb-2 pr-4 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("salary.projection.table.grossMonthlySalary")}
                       </th>
-                      <th className="pb-2 pr-4 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("salary.projection.table.netMonthlySalary")}
                       </th>
-                      <th className="pb-2 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("salary.projection.table.totalEmployerCost")}
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-border/70">
                     {projectionResult.yearlyProjection.map((row) => (
-                      <tr key={row.year} className="rounded-2xl bg-card">
-                        <td className="rounded-l-2xl whitespace-nowrap px-4 py-3">
+                      <tr
+                        key={row.year}
+                        className="bg-card/80 transition-colors hover:bg-surface-subtle/60"
+                      >
+                        <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">
                           {row.year}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                           {formatCurrency(row.grossMonthlySalary)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-success-foreground">
                           {formatCurrency(row.netMonthlySalary)}
                         </td>
-                        <td className="rounded-r-2xl px-4 py-3">
+                        <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                           {formatCurrency(row.totalEmployerCost)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                </div>
-              </details>
-            </div>
-          </>
-        ) : (
-          <div className="p-6">
-            <ResultsEmptyState />
-          </div>
-        )}
+              </ProjectionTableSection>
+            </>
+          ) : (
+            <ResultsInvalidState />
+          )}
+        </div>
       </section>
     </div>
   );
 }
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="min-w-0 rounded-3xl border border-border bg-card p-4">
-      <p className="text-sm leading-5 text-muted-foreground">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="cursor-pointer text-sm font-medium uppercase tracking-[0.2em] text-primary">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-sm font-semibold text-(--foreground)">
-                {t(termKey)}
-              </dt>
-              <dd className="mt-1 text-sm leading-6 text-muted-foreground">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-

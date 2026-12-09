@@ -15,12 +15,12 @@ export function ResultsEmptyState() {
   return (
     <section
       aria-live="polite"
-      className="min-w-0 rounded-3xl border border-dashed border-border bg-card/50 p-6"
+      className="min-w-0 rounded-3xl border border-dashed border-border bg-card p-6 shadow-card"
     >
-      <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
         {t("common.resultsEmpty.heading")}
       </p>
-      <p className="mt-3 text-sm leading-6 text-muted-foreground">
+      <p className="mt-2.5 text-sm leading-6 text-muted-foreground">
         {t("common.resultsEmpty.body")}
       </p>
     </section>

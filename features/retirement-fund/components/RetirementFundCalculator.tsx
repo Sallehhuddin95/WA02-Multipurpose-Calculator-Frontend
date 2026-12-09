@@ -1,16 +1,21 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import React, { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ResultsEmptyState } from "@/components/ResultsEmptyState";
+import { CalculatorField } from "@/components/calculator/CalculatorField";
+import { FormHeaderBar } from "@/components/calculator/CalculatorFormSurface";
+import {
+  HeroMetricCard,
+  MetricCard,
+} from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
+import { ProjectionTableSection } from "@/components/calculator/ProjectionTable";
+import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
+import { TrendLineChart } from "@/components/calculator/TrendLineChart";
+import { VisualBreakdownBar } from "@/components/calculator/VisualBreakdownBar";
 import { NumericInput } from "@/components/NumericInput";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import {
@@ -80,10 +85,7 @@ const scenarioDescriptionKeys: Record<DrawdownScenario, MessageKey> = {
   "fully-withdrawn": "retirement.scenario.fullyWithdrawn.description",
 };
 
-const metricDefinitionKeys: ReadonlyArray<{
-  termKey: MessageKey;
-  definitionKey: MessageKey;
-}> = [
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
   {
     termKey: "retirement.metric.finalCapital.term",
     definitionKey: "retirement.metric.finalCapital.definition",
@@ -141,32 +143,18 @@ export function RetirementFundCalculator() {
   const [
     accumulationValues,
     setAccumulationValues,
-    {
-      reset: resetAccumulation,
-      isHydrated: isAccumulationHydrated,
-      restored: restoredAccumulation,
-    },
+    { reset: resetAccumulation },
   ] = usePersistedState(
     ACCUMULATION_STORAGE_KEY,
     defaultAccumulationValues,
     validateRetirementAccumulationForm,
   );
-  const [accumulationErrors, setAccumulationErrors] =
-    useState<AccumulationErrorMap>({});
-  // Null until the first successful calculation (or restored values on
-  // load), so the button press visibly produces the results.
-  const [accumulation, setAccumulation] =
-    useState<RetirementAccumulationResult | null>(null);
   const [isAccumulationTableOpen, setIsAccumulationTableOpen] = useState(false);
 
   const [
     drawdownValues,
     setDrawdownValues,
-    {
-      reset: resetDrawdown,
-      isHydrated: isDrawdownHydrated,
-      restored: restoredDrawdown,
-    },
+    { reset: resetDrawdown, restored: restoredDrawdown },
   ] = usePersistedState(
     DRAWDOWN_STORAGE_KEY,
     defaultDrawdownValues,
@@ -174,43 +162,18 @@ export function RetirementFundCalculator() {
   );
   const [hasEditedStartingBalance, setHasEditedStartingBalance] =
     useState(false);
-  const [drawdownErrors, setDrawdownErrors] = useState<DrawdownErrorMap>({});
-  const [drawdown, setDrawdown] = useState<RetirementDrawdownResult | null>(
-    null,
-  );
   const [openDrawdownTables, setOpenDrawdownTables] = useState<
     Record<DrawdownScenario, boolean>
   >({
     "stays-invested": false,
     "fully-withdrawn": false,
   });
-
-  const recomputedAccumulationRef = useRef(false);
-  const recomputedDrawdownRef = useRef(false);
-
-  useEffect(() => {
-    if (!isAccumulationHydrated || recomputedAccumulationRef.current) {
-      return;
-    }
-
-    recomputedAccumulationRef.current = true;
-
-    if (restoredAccumulation) {
-      setAccumulation(projectRetirementAccumulation(accumulationValues));
-    }
-  }, [isAccumulationHydrated, restoredAccumulation, accumulationValues]);
-
-  useEffect(() => {
-    if (!isDrawdownHydrated || recomputedDrawdownRef.current) {
-      return;
-    }
-
-    recomputedDrawdownRef.current = true;
-
-    if (restoredDrawdown) {
-      setDrawdown(projectRetirementDrawdown(drawdownValues));
-    }
-  }, [isDrawdownHydrated, restoredDrawdown, drawdownValues]);
+  const [drawdownTableViews, setDrawdownTableViews] = useState<
+    Record<DrawdownScenario, "yearly" | "all">
+  >({
+    "stays-invested": "yearly",
+    "fully-withdrawn": "yearly",
+  });
 
   function handleAccumulationChange<
     K extends keyof RetirementAccumulationFormValues,
@@ -219,51 +182,6 @@ export function RetirementFundCalculator() {
       ...currentValues,
       [key]: nextValue,
     }));
-  }
-
-  function handleAccumulationReset() {
-    resetAccumulation();
-    setAccumulationErrors({});
-    setAccumulation(null);
-  }
-
-  function handleAccumulationSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const parsedValues =
-      createRetirementAccumulationFormSchema(t).safeParse(accumulationValues);
-
-    if (!parsedValues.success) {
-      const nextErrors: AccumulationErrorMap = {};
-
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof RetirementAccumulationFormValues
-          | undefined;
-
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
-
-      setAccumulationErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setAccumulation(null);
-      return;
-    }
-
-    setAccumulationErrors({});
-    const nextAccumulation = projectRetirementAccumulation(parsedValues.data);
-    setAccumulation(nextAccumulation);
-
-    // Section B's starting balance follows Section A until the user edits it directly.
-    if (!hasEditedStartingBalance) {
-      setDrawdownValues((currentValues) => ({
-        ...currentValues,
-        startingBalance: nextAccumulation.finalCapital,
-        postRetirementAnnualReturnRate: parsedValues.data.annualReturnRate,
-      }));
-    }
   }
 
   function handleDrawdownChange<K extends keyof RetirementDrawdownFormValues>(
@@ -281,45 +199,8 @@ export function RetirementFundCalculator() {
   }
 
   function handleDrawdownReset() {
-    const resetValues = getDefaultDrawdownValues(
-      (accumulation ?? getInitialAccumulation()).finalCapital,
-      accumulationValues.annualReturnRate,
-    );
     resetDrawdown();
-    setDrawdownValues(resetValues);
     setHasEditedStartingBalance(false);
-    setDrawdownErrors({});
-    setDrawdown(null);
-  }
-
-  function handleDrawdownSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const parsedValues = createRetirementDrawdownFormSchema(t).safeParse(
-      drawdownValues,
-    );
-
-    if (!parsedValues.success) {
-      const nextErrors: DrawdownErrorMap = {};
-
-      parsedValues.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0] as
-          | keyof RetirementDrawdownFormValues
-          | undefined;
-
-        if (fieldName && !nextErrors[fieldName]) {
-          nextErrors[fieldName] = issue.message;
-        }
-      });
-
-      setDrawdownErrors(nextErrors);
-      // Never show stale results after a validation failure.
-      setDrawdown(null);
-      return;
-    }
-
-    setDrawdownErrors({});
-    setDrawdown(projectRetirementDrawdown(parsedValues.data));
   }
 
   function toggleDrawdownTable(scenarioId: DrawdownScenario) {
@@ -329,19 +210,106 @@ export function RetirementFundCalculator() {
     }));
   }
 
+  const parsedAccumulation =
+    createRetirementAccumulationFormSchema(t).safeParse(accumulationValues);
+  const accumulationErrors: AccumulationErrorMap = {};
+  if (!parsedAccumulation.success) {
+    parsedAccumulation.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as
+        | keyof RetirementAccumulationFormValues
+        | undefined;
+      if (fieldName && !accumulationErrors[fieldName]) {
+        accumulationErrors[fieldName] = issue.message;
+      }
+    });
+  }
+
+  const accumulation: RetirementAccumulationResult | null =
+    parsedAccumulation.success
+      ? projectRetirementAccumulation(parsedAccumulation.data)
+      : null;
+
+  const isSyncedWithStage1 = !hasEditedStartingBalance && !restoredDrawdown;
+
+  const effectiveDrawdownValues: RetirementDrawdownFormValues =
+    isSyncedWithStage1 && accumulation
+      ? {
+          ...drawdownValues,
+          startingBalance: accumulation.finalCapital,
+          postRetirementAnnualReturnRate: accumulationValues.annualReturnRate,
+        }
+      : drawdownValues;
+
+  const parsedDrawdown = createRetirementDrawdownFormSchema(t).safeParse(
+    effectiveDrawdownValues,
+  );
+  const drawdownErrors: DrawdownErrorMap = {};
+  if (!parsedDrawdown.success) {
+    parsedDrawdown.error.issues.forEach((issue) => {
+      const fieldName = issue.path[0] as
+        | keyof RetirementDrawdownFormValues
+        | undefined;
+      if (fieldName && !drawdownErrors[fieldName]) {
+        drawdownErrors[fieldName] = issue.message;
+      }
+    });
+  }
+
+  const drawdown: RetirementDrawdownResult | null = parsedDrawdown.success
+    ? projectRetirementDrawdown(parsedDrawdown.data)
+    : null;
+
+  const isAccumulationCustomised =
+    JSON.stringify(accumulationValues) !==
+    JSON.stringify(defaultAccumulationValues);
+  const isDrawdownCustomised =
+    JSON.stringify(drawdownValues) !== JSON.stringify(defaultDrawdownValues);
+
+  // Sample drawdown curves yearly so the chart stays crisp even over 100-year horizons.
+  const drawdownChartData = (() => {
+    if (!drawdown) return null;
+    const investedRows = drawdown.staysInvested.monthlyRows;
+    const withdrawnRows = drawdown.fullyWithdrawn.monthlyRows;
+    const maxMonths = Math.max(investedRows.length, withdrawnRows.length);
+    const maxYears = Math.max(Math.ceil(maxMonths / 12), 1);
+    const stepYears = maxYears > 40 ? Math.ceil(maxYears / 30) : 1;
+
+    const labels: string[] = [t("period.start")];
+    const investedValues: number[] = [effectiveDrawdownValues.startingBalance];
+    const withdrawnValues: number[] = [effectiveDrawdownValues.startingBalance];
+
+    for (let year = stepYears; year <= maxYears; year += stepYears) {
+      const monthIdx = year * 12 - 1;
+      labels.push(t("period.year").replace("{n}", String(year)));
+      investedValues.push(
+        investedRows[Math.min(monthIdx, investedRows.length - 1)]
+          ?.closingBalance ?? 0,
+      );
+      withdrawnValues.push(
+        withdrawnRows[Math.min(monthIdx, withdrawnRows.length - 1)]
+          ?.closingBalance ?? 0,
+      );
+    }
+
+    return { labels, investedValues, withdrawnValues };
+  })();
+
   return (
     <div className="grid gap-10">
-      <section className="grid gap-8 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+      <section className="grid gap-7 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start">
         <form
           noValidate
-          onSubmit={handleAccumulationSubmit}
-          className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+          onSubmit={(event) => event.preventDefault()}
+          className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
         >
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("retirement.sectionA")}
-          </p>
+          <FormHeaderBar
+            title={t("retirement.sectionA")}
+            badge={t("retirement.sectionA.badge")}
+            isCustomised={isAccumulationCustomised}
+            onReset={resetAccumulation}
+          />
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={accumulationErrors.initialBalance}
               helperText={t("retirement.field.initialBalance.helper")}
@@ -351,13 +319,15 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="initialBalance"
                 name="initialBalance"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="1000"
+                hasError={Boolean(accumulationErrors.initialBalance)}
                 value={accumulationValues.initialBalance}
                 onValueChange={(next) =>
                   handleAccumulationChange("initialBalance", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
               />
             </CalculatorField>
 
@@ -370,18 +340,25 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="yearsToRetirement"
                 name="yearsToRetirement"
+                suffix={t("common.unit.years")}
                 min="1"
                 step="1"
+                hasError={Boolean(accumulationErrors.yearsToRetirement)}
                 value={accumulationValues.yearsToRetirement}
                 onValueChange={(next) =>
                   handleAccumulationChange("yearsToRetirement", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: `15 ${t("common.unit.years")}`, value: 15 },
+                  { label: `20 ${t("common.unit.years")}`, value: 20 },
+                  { label: `25 ${t("common.unit.years")}`, value: 25 },
+                  { label: `30 ${t("common.unit.years")}`, value: 30 },
+                ]}
               />
             </CalculatorField>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={accumulationErrors.annualReturnRate}
               helperText={t("retirement.field.annualReturnRate.helper")}
@@ -391,13 +368,19 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="annualReturnRate"
                 name="annualReturnRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(accumulationErrors.annualReturnRate)}
                 value={accumulationValues.annualReturnRate}
                 onValueChange={(next) =>
                   handleAccumulationChange("annualReturnRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "5.0%", value: 5 },
+                  { label: "5.5%", value: 5.5 },
+                  { label: "6.0%", value: 6 },
+                ]}
               />
             </CalculatorField>
 
@@ -410,13 +393,15 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="currentMonthlySalary"
                 name="currentMonthlySalary"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="100"
+                hasError={Boolean(accumulationErrors.currentMonthlySalary)}
                 value={accumulationValues.currentMonthlySalary}
                 onValueChange={(next) =>
                   handleAccumulationChange("currentMonthlySalary", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
               />
             </CalculatorField>
           </div>
@@ -452,37 +437,49 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="annualSalaryIncrementRate"
                 name="annualSalaryIncrementRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 step="0.1"
+                hasError={Boolean(accumulationErrors.annualSalaryIncrementRate)}
                 value={accumulationValues.annualSalaryIncrementRate}
                 onValueChange={(next) =>
                   handleAccumulationChange("annualSalaryIncrementRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "2%", value: 2 },
+                  { label: "3%", value: 3 },
+                  { label: "5%", value: 5 },
+                ]}
               />
             </CalculatorField>
           ) : (
             <CalculatorField
               errorMessage={accumulationErrors.fixedAnnualSalaryIncrement}
-              helperText={t("retirement.field.fixedAnnualSalaryIncrement.helper")}
+              helperText={t(
+                "retirement.field.fixedAnnualSalaryIncrement.helper",
+              )}
               inputId="fixedAnnualSalaryIncrement"
               label={t("retirement.field.fixedAnnualSalaryIncrement.label")}
             >
               <NumericInput
                 id="fixedAnnualSalaryIncrement"
                 name="fixedAnnualSalaryIncrement"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="50"
+                hasError={Boolean(
+                  accumulationErrors.fixedAnnualSalaryIncrement,
+                )}
                 value={accumulationValues.fixedAnnualSalaryIncrement}
                 onValueChange={(next) =>
                   handleAccumulationChange("fixedAnnualSalaryIncrement", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
               />
             </CalculatorField>
           )}
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={accumulationErrors.employeeContributionRate}
               helperText={t("retirement.field.employeeContributionRate.helper")}
@@ -492,14 +489,19 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="employeeContributionRate"
                 name="employeeContributionRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 max="100"
                 step="0.5"
+                hasError={Boolean(accumulationErrors.employeeContributionRate)}
                 value={accumulationValues.employeeContributionRate}
                 onValueChange={(next) =>
                   handleAccumulationChange("employeeContributionRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "9%", value: 9 },
+                  { label: "11%", value: 11 },
+                ]}
               />
             </CalculatorField>
 
@@ -512,125 +514,163 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="employerContributionRate"
                 name="employerContributionRate"
+                suffix={t("common.unit.percent")}
                 min="0"
                 max="100"
                 step="0.5"
+                hasError={Boolean(accumulationErrors.employerContributionRate)}
                 value={accumulationValues.employerContributionRate}
                 onValueChange={(next) =>
                   handleAccumulationChange("employerContributionRate", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "12%", value: 12 },
+                  { label: "13%", value: 13 },
+                ]}
               />
             </CalculatorField>
-          </div>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Button
-              type="submit"
-              className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-            >
-              {t("retirement.button.project")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleAccumulationReset}
-              className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-            >
-              {t("common.reset")}
-            </Button>
           </div>
         </form>
 
         <div className="grid min-w-0 gap-5">
           {accumulation ? (
-          <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-            <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-              {t("retirement.summary.heading")}
-            </p>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <MetricCard
+            <>
+              <HeroMetricCard
+                eyebrow={t("retirement.summary.heading")}
                 label={t("retirement.metric.finalCapital.term")}
                 value={formatCurrency(accumulation.finalCapital)}
+                subtitle={t("retirement.summary.note")}
+                highlights={[
+                  {
+                    label: t("retirement.metric.totalContributions.term"),
+                    value: formatCurrency(accumulation.totalContributions),
+                  },
+                  {
+                    label: t("retirement.metric.totalGrowth.term"),
+                    value: formatCurrency(accumulation.totalGrowth),
+                  },
+                ]}
               />
-              <MetricCard
-                label={t("retirement.metric.totalContributions.term")}
-                value={formatCurrency(accumulation.totalContributions)}
-              />
-              <MetricCard
-                label={t("retirement.metric.totalGrowth.term")}
-                value={formatCurrency(accumulation.totalGrowth)}
-              />
-            </div>
 
-            <div className="mt-5 flex items-center justify-between gap-4">
-              <p className="text-muted-foreground text-sm leading-6">
-                {t("retirement.summary.note")}
-              </p>
-              <ToggleTableButton
+              <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                <VisualBreakdownBar
+                  title={t("retirement.chart.composition")}
+                  segments={[
+                    {
+                      label: t("retirement.metric.totalContributions.term"),
+                      value: accumulation.totalContributions,
+                      formattedValue: formatCurrency(
+                        accumulation.totalContributions,
+                      ),
+                      color: "chart-1",
+                    },
+                    {
+                      label: t("retirement.metric.totalGrowth.term"),
+                      value: accumulation.totalGrowth,
+                      formattedValue: formatCurrency(accumulation.totalGrowth),
+                      color: "chart-2",
+                    },
+                  ]}
+                />
+
+                {accumulation.yearlyProjection.length >= 2 ? (
+                  <div className="border-t border-border/70 pt-5">
+                    <TrendLineChart
+                      title={t("retirement.chart.accumulationTitle")}
+                      labels={accumulation.yearlyProjection.map((row) =>
+                        t("period.year").replace("{n}", String(row.year)),
+                      )}
+                      series={[
+                        {
+                          id: "endingBalance",
+                          label: t("retirement.table.endingBalance"),
+                          color: "chart-2",
+                          values: accumulation.yearlyProjection.map(
+                            (row) => row.endingBalance,
+                          ),
+                          fillArea: true,
+                        },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </section>
+
+              <ProjectionTableSection
+                eyebrow={t("retirement.sectionA.badge")}
+                heading={t("retirement.summary.heading")}
                 isOpen={isAccumulationTableOpen}
-                onClick={() => setIsAccumulationTableOpen((prev) => !prev)}
-              />
-            </div>
-
-            {isAccumulationTableOpen ? (
-              <div className="mt-5 overflow-x-auto">
-                <table className="min-w-full border-separate border-spacing-y-2 text-left text-sm">
-                  <thead>
-                    <tr className="text-muted-foreground">
-                      <th className="pb-2 pr-4 font-medium">
+                onToggle={() => setIsAccumulationTableOpen((prev) => !prev)}
+                toggleAriaLabel={
+                  isAccumulationTableOpen
+                    ? t("common.hideProjectionTable")
+                    : t("common.showProjectionTable")
+                }
+              >
+                <table className="min-w-full border-collapse text-left text-sm">
+                  <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm">
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      <th className="px-4 py-3">
                         {t("retirement.table.year")}
                       </th>
-                      <th className="pb-2 pr-4 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("retirement.table.monthlySalary")}
                       </th>
-                      <th className="pb-2 pr-4 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("retirement.table.monthlyContribution")}
                       </th>
-                      <th className="pb-2 font-medium">
+                      <th className="px-4 py-3 text-right">
                         {t("retirement.table.endingBalance")}
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-border/70">
                     {accumulation.yearlyProjection.map((row) => (
-                      <tr key={row.year} className="bg-card rounded-2xl">
-                        <td className="rounded-l-2xl px-4 py-3 whitespace-nowrap">
+                      <tr
+                        key={row.year}
+                        className="bg-card/80 transition-colors hover:bg-surface-subtle/60"
+                      >
+                        <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">
                           {row.year}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                           {formatCurrency(row.monthlySalary)}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                           {formatCurrency(row.monthlyContribution)}
                         </td>
-                        <td className="rounded-r-2xl px-4 py-3">
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-foreground">
                           {formatCurrency(row.endingBalance)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
-            ) : null}
-          </section>
+              </ProjectionTableSection>
+            </>
           ) : (
-            <ResultsEmptyState />
+            <ResultsInvalidState />
           )}
         </div>
       </section>
 
-      <section className="grid gap-8 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
+      <section className="grid gap-7 border-t border-border pt-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-start">
         <form
           noValidate
-          onSubmit={handleDrawdownSubmit}
-          className="grid min-w-0 content-start gap-5 self-start rounded-3xl border border-border bg-card/75 p-4 sm:p-6"
+          onSubmit={(event) => event.preventDefault()}
+          className="grid min-w-0 content-start gap-5 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6 lg:sticky lg:top-24"
         >
-          <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-            {t("retirement.sectionB")}
-          </p>
+          <FormHeaderBar
+            title={t("retirement.sectionB")}
+            badge={t("retirement.sectionB.badge")}
+            isCustomised={isDrawdownCustomised}
+            onReset={handleDrawdownReset}
+          />
 
           <CalculatorField
+            derivedHint={
+              isSyncedWithStage1 ? t("retirement.syncFromStage1") : undefined
+            }
             errorMessage={drawdownErrors.startingBalance}
             helperText={t("retirement.field.startingBalance.helper")}
             inputId="startingBalance"
@@ -639,17 +679,29 @@ export function RetirementFundCalculator() {
             <NumericInput
               id="startingBalance"
               name="startingBalance"
+              prefix={t("common.unit.rm")}
+              formatThousands
               min="0"
               step="1000"
-              value={drawdownValues.startingBalance}
+              hasError={Boolean(drawdownErrors.startingBalance)}
+              value={effectiveDrawdownValues.startingBalance}
               onValueChange={(next) =>
                 handleDrawdownChange("startingBalance", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={
+                !isSyncedWithStage1 && accumulation
+                  ? [
+                      {
+                        label: t("retirement.resyncButton"),
+                        value: accumulation.finalCapital,
+                      },
+                    ]
+                  : undefined
+              }
             />
           </CalculatorField>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <CalculatorField
               errorMessage={drawdownErrors.lumpSumWithdrawal}
               helperText={t("retirement.field.lumpSumWithdrawal.helper")}
@@ -659,13 +711,20 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="lumpSumWithdrawal"
                 name="lumpSumWithdrawal"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="1000"
-                value={drawdownValues.lumpSumWithdrawal}
+                hasError={Boolean(drawdownErrors.lumpSumWithdrawal)}
+                value={effectiveDrawdownValues.lumpSumWithdrawal}
                 onValueChange={(next) =>
                   handleDrawdownChange("lumpSumWithdrawal", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "RM 0", value: 0 },
+                  { label: "RM 50k", value: 50000 },
+                  { label: "RM 100k", value: 100000 },
+                ]}
               />
             </CalculatorField>
 
@@ -678,13 +737,20 @@ export function RetirementFundCalculator() {
               <NumericInput
                 id="monthlyWithdrawal"
                 name="monthlyWithdrawal"
+                prefix={t("common.unit.rm")}
+                formatThousands
                 min="0"
                 step="100"
-                value={drawdownValues.monthlyWithdrawal}
+                hasError={Boolean(drawdownErrors.monthlyWithdrawal)}
+                value={effectiveDrawdownValues.monthlyWithdrawal}
                 onValueChange={(next) =>
                   handleDrawdownChange("monthlyWithdrawal", next)
                 }
-                className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+                presets={[
+                  { label: "RM 2,000", value: 2000 },
+                  { label: "RM 3,000", value: 3000 },
+                  { label: "RM 5,000", value: 5000 },
+                ]}
               />
             </CalculatorField>
           </div>
@@ -700,257 +766,207 @@ export function RetirementFundCalculator() {
             <NumericInput
               id="postRetirementAnnualReturnRate"
               name="postRetirementAnnualReturnRate"
+              suffix={t("common.unit.percent")}
               min="0"
               step="0.1"
-              value={drawdownValues.postRetirementAnnualReturnRate}
+              hasError={Boolean(drawdownErrors.postRetirementAnnualReturnRate)}
+              value={effectiveDrawdownValues.postRetirementAnnualReturnRate}
               onValueChange={(next) =>
                 handleDrawdownChange("postRetirementAnnualReturnRate", next)
               }
-              className="mt-2 h-auto w-full rounded-2xl bg-card px-4 py-3 shadow-none md:text-base"
+              presets={[
+                { label: "4.0%", value: 4 },
+                { label: "5.0%", value: 5 },
+                { label: "5.5%", value: 5.5 },
+              ]}
             />
           </CalculatorField>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Button
-              type="submit"
-              className="h-auto rounded-full px-5 py-3 text-sm font-semibold shadow-none"
-            >
-              {t("retirement.button.simulate")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleDrawdownReset}
-              className="h-auto rounded-full border-border bg-card px-5 py-3 text-sm font-semibold text-foreground shadow-none hover:border-primary hover:bg-card hover:text-foreground"
-            >
-              {t("common.reset")}
-            </Button>
-          </div>
         </form>
 
         <div className="grid min-w-0 gap-5">
           {drawdown ? (
-          <>
-          {DRAWDOWN_SCENARIOS.map((scenarioId) => {
-            const scenario =
-              drawdown[
-                scenarioId === "stays-invested"
-                  ? "staysInvested"
-                  : "fullyWithdrawn"
-              ];
-            const isTableOpen = openDrawdownTables[scenarioId];
-
-            return (
-              <section
-                key={scenarioId}
-                className="min-w-0 rounded-3xl border border-border bg-card/75 p-6"
-              >
-                <p className="text-primary text-sm font-medium uppercase tracking-[0.2em]">
-                  {t(scenarioLabelKeys[scenarioId])}
-                </p>
-                <p className="text-muted-foreground mt-2 text-sm leading-6">
-                  {t(scenarioDescriptionKeys[scenarioId])}
-                </p>
-
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  <MetricCard
-                    label={t("retirement.metric.timeToDepletion.term")}
-                    value={formatDepletionLabel(scenario, t)}
+            <>
+              {drawdownChartData && drawdownChartData.labels.length >= 2 ? (
+                <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                  <TrendLineChart
+                    title={t("retirement.chart.drawdownTitle")}
+                    labels={drawdownChartData.labels}
+                    series={[
+                      {
+                        id: "stays-invested",
+                        label: t(scenarioLabelKeys["stays-invested"]),
+                        color: "chart-2",
+                        values: drawdownChartData.investedValues,
+                        fillArea: true,
+                      },
+                      {
+                        id: "fully-withdrawn",
+                        label: t(scenarioLabelKeys["fully-withdrawn"]),
+                        color: "chart-4",
+                        values: drawdownChartData.withdrawnValues,
+                        dashed: true,
+                      },
+                    ]}
                   />
-                  <MetricCard
-                    label={t("retirement.metric.balanceAtCap")}
-                    value={formatCurrency(
-                      scenario.monthlyRows.at(-1)?.closingBalance ?? 0,
-                    )}
-                  />
-                </div>
+                </section>
+              ) : null}
 
-                <div className="mt-5 flex items-center justify-end">
-                  <ToggleTableButton
-                    isOpen={isTableOpen}
-                    onClick={() => toggleDrawdownTable(scenarioId)}
-                  />
-                </div>
+              {DRAWDOWN_SCENARIOS.map((scenarioId) => {
+                const scenario =
+                  drawdown[
+                    scenarioId === "stays-invested"
+                      ? "staysInvested"
+                      : "fullyWithdrawn"
+                  ];
+                const isTableOpen = openDrawdownTables[scenarioId];
+                const viewMode = drawdownTableViews[scenarioId];
+                const visibleRows =
+                  viewMode === "yearly"
+                    ? scenario.monthlyRows.filter(
+                        (row, index) =>
+                          row.month === 1 ||
+                          row.month % 12 === 0 ||
+                          index === scenario.monthlyRows.length - 1,
+                      )
+                    : scenario.monthlyRows;
 
-                {isTableOpen ? (
-                  <div className="mt-5 overflow-x-auto">
-                    <table className="min-w-full border-separate border-spacing-y-2 text-left text-sm">
-                      <thead>
-                        <tr className="text-muted-foreground">
-                          <th className="pb-2 pr-4 font-medium">
-                            {t("retirement.table.month")}
-                          </th>
-                          <th className="pb-2 pr-4 font-medium">
-                            {t("retirement.table.lumpSum")}
-                          </th>
-                          <th className="pb-2 pr-4 font-medium">
-                            {t("retirement.table.recurring")}
-                          </th>
-                          <th className="pb-2 pr-4 font-medium">
-                            {t("retirement.table.returnCredited")}
-                          </th>
-                          <th className="pb-2 font-medium">
-                            {t("retirement.table.closingBalance")}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {scenario.monthlyRows.map((row) => (
-                          <tr
-                            key={row.month}
-                            className="bg-card rounded-2xl"
-                          >
-                            <td className="rounded-l-2xl px-4 py-3 whitespace-nowrap">
-                              {row.month}
-                            </td>
-                            <td className="px-4 py-3">
-                              {formatCurrency(row.lumpSumWithdrawal)}
-                            </td>
-                            <td className="px-4 py-3">
-                              {formatCurrency(row.recurringWithdrawal)}
-                            </td>
-                            <td className="px-4 py-3">
-                              {formatCurrency(row.returnCredited)}
-                            </td>
-                            <td className="rounded-r-2xl px-4 py-3">
-                              {formatCurrency(row.closingBalance)}
-                            </td>
+                return (
+                  <div key={scenarioId} className="space-y-4">
+                    <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                        {t(scenarioLabelKeys[scenarioId])}
+                      </p>
+                      <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                        {t(scenarioDescriptionKeys[scenarioId])}
+                      </p>
+
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <MetricCard
+                          label={t("retirement.metric.timeToDepletion.term")}
+                          value={formatDepletionLabel(scenario, t)}
+                          tone={
+                            scenarioId === "stays-invested"
+                              ? "positive"
+                              : "default"
+                          }
+                        />
+                        <MetricCard
+                          label={t("retirement.metric.balanceAtCap")}
+                          value={formatCurrency(
+                            scenario.monthlyRows.at(-1)?.closingBalance ?? 0,
+                          )}
+                        />
+                      </div>
+                    </section>
+
+                    <ProjectionTableSection
+                      eyebrow={t(scenarioLabelKeys[scenarioId])}
+                      heading={formatDepletionLabel(scenario, t)}
+                      isOpen={isTableOpen}
+                      onToggle={() => toggleDrawdownTable(scenarioId)}
+                      toggleAriaLabel={
+                        isTableOpen
+                          ? t("common.hideProjectionTable")
+                          : t("common.showProjectionTable")
+                      }
+                      headerActions={
+                        isTableOpen && scenario.monthlyRows.length > 12 ? (
+                          <div className="inline-flex rounded-full border border-border bg-surface-subtle p-0.5 text-xs">
+                            <button
+                              type="button"
+                              aria-pressed={viewMode === "yearly"}
+                              onClick={() =>
+                                setDrawdownTableViews((prev) => ({
+                                  ...prev,
+                                  [scenarioId]: "yearly",
+                                }))
+                              }
+                              className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
+                                viewMode === "yearly"
+                                  ? "bg-card text-foreground shadow-sm"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {t("common.view.yearly")}
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={viewMode === "all"}
+                              onClick={() =>
+                                setDrawdownTableViews((prev) => ({
+                                  ...prev,
+                                  [scenarioId]: "all",
+                                }))
+                              }
+                              className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
+                                viewMode === "all"
+                                  ? "bg-card text-foreground shadow-sm"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {t("common.view.allPeriods")}
+                            </button>
+                          </div>
+                        ) : null
+                      }
+                    >
+                      <table className="min-w-full border-collapse text-left text-sm">
+                        <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur-sm">
+                          <tr className="border-b border-border text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                            <th className="px-4 py-3">
+                              {t("retirement.table.month")}
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              {t("retirement.table.lumpSum")}
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              {t("retirement.table.recurring")}
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              {t("retirement.table.returnCredited")}
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              {t("retirement.table.closingBalance")}
+                            </th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                          {visibleRows.map((row) => (
+                            <tr
+                              key={row.month}
+                              className="bg-card/80 transition-colors hover:bg-surface-subtle/60"
+                            >
+                              <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">
+                                {row.month}
+                              </td>
+                              <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
+                                {formatCurrency(row.lumpSumWithdrawal)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
+                                {formatCurrency(row.recurringWithdrawal)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right tabular-nums text-success-foreground">
+                                {formatCurrency(row.returnCredited)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-foreground">
+                                {formatCurrency(row.closingBalance)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </ProjectionTableSection>
                   </div>
-                ) : null}
-              </section>
-            );
-          })}
-
-          <p className="text-muted-foreground text-sm leading-6">
-            {t("retirement.footerNote")}
-          </p>
-
-          <MetricGlossary />
-          </>
+                );
+              })}
+            </>
           ) : (
-            <ResultsEmptyState />
+            <ResultsInvalidState />
           )}
         </div>
       </section>
+
+      <MetricGlossary entries={metricDefinitionKeys} />
     </div>
-  );
-}
-
-function MetricGlossary() {
-  const t = useTranslations();
-
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-card/75 p-6">
-      <details>
-        <summary className="text-primary cursor-pointer text-sm font-medium uppercase tracking-[0.2em]">
-          {t("common.whatDoTheseNumbersMean")}
-        </summary>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-          {metricDefinitionKeys.map(({ termKey, definitionKey }) => (
-            <div key={termKey}>
-              <dt className="text-(--foreground) text-sm font-semibold">
-                {t(termKey)}
-              </dt>
-              <dd className="text-muted-foreground mt-1 text-sm leading-6">
-                {t(definitionKey)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  );
-}
-
-interface CalculatorFieldProps {
-  readonly children: ReactNode;
-  errorMessage?: string;
-  helperText: string;
-  inputId: string;
-  label: string;
-}
-
-function CalculatorField({
-  children,
-  errorMessage,
-  helperText,
-  inputId,
-  label,
-}: Readonly<CalculatorFieldProps>) {
-  return (
-    <div>
-      <Label htmlFor={inputId} className="font-semibold text-(--foreground)">
-        {label}
-      </Label>
-      {children}
-      <p className="mt-2 text-sm text-muted-foreground">{helperText}</p>
-      {errorMessage ? (
-        <p className="mt-1 text-sm font-medium text-destructive">
-          {errorMessage}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface MetricCardProps {
-  label: string;
-  value: string;
-}
-
-function MetricCard({ label, value }: Readonly<MetricCardProps>) {
-  return (
-    <div className="bg-card min-w-0 rounded-3xl border border-border p-4">
-      <p className="text-muted-foreground text-sm leading-5">{label}</p>
-      <p className="mt-3 text-base font-semibold leading-snug text-(--foreground) tabular-nums sm:text-lg">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-
-interface ToggleTableButtonProps {
-  isOpen: boolean;
-  onClick: () => void;
-}
-
-function ToggleTableButton({
-  isOpen,
-  onClick,
-}: Readonly<ToggleTableButtonProps>) {
-  const t = useTranslations();
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-expanded={isOpen}
-      aria-label={
-        isOpen ? t("common.hideProjectionTable") : t("common.showProjectionTable")
-      }
-      onClick={onClick}
-      className="rounded-full border border-border text-muted-foreground hover:bg-card hover:text-(--foreground)"
-    >
-      <svg
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        aria-hidden="true"
-        className={`h-4 w-4 transition-transform duration-200 ${
-          isOpen ? "rotate-180" : "rotate-0"
-        }`}
-      >
-        <path
-          fillRule="evenodd"
-          d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
-          clipRule="evenodd"
-        />
-      </svg>
-    </Button>
   );
 }

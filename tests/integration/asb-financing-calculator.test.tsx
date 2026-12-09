@@ -1,6 +1,5 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AsbFinancingCalculator } from "@/features/asb-financing";
@@ -10,19 +9,9 @@ describe("AsbFinancingCalculator", () => {
     localStorage.clear();
   });
 
-  it("shows an empty results panel before calculating and all three strategy comparisons after", async () => {
-    const user = userEvent.setup();
-
+  it("shows all three strategy comparisons live on load", () => {
     render(<AsbFinancingCalculator />);
 
-    expect(screen.getByText(/no results yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/financing overview/i)).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", { name: /compare strategies/i }),
-    );
-
-    expect(screen.getByText(/financing overview/i)).toBeInTheDocument();
     expect(screen.getAllByText(/compounding strategy/i).length).toBeGreaterThan(
       0,
     );
@@ -35,17 +24,15 @@ describe("AsbFinancingCalculator", () => {
     expect(
       screen.getByLabelText(/annual side-investment return rate/i),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/side investment value/i).length).toBe(4);
-    expect(screen.getAllByText(/surrender value/i).length).toBe(5);
+    expect(screen.getAllByText(/side investment value/i).length).toBe(3);
+    expect(screen.getAllByText(/surrender value/i).length).toBe(3);
     expect(screen.getByText(/not applicable/i)).toBeInTheDocument();
     expect(screen.getByText(/strategy ranking/i)).toBeInTheDocument();
     expect(screen.getByText("#1")).toBeInTheDocument();
     expect(screen.getByText(/what do these numbers mean/i)).toBeInTheDocument();
   });
 
-  it("shows validation guidance when the analysis horizon exceeds the financing tenure", async () => {
-    const user = userEvent.setup();
-
+  it("shows validation guidance and hides stale results when analysis horizon exceeds tenure", async () => {
     render(<AsbFinancingCalculator />);
 
     fireEvent.change(screen.getByLabelText(/financing tenure/i), {
@@ -55,14 +42,12 @@ describe("AsbFinancingCalculator", () => {
       target: { value: "8" },
     });
 
-    await user.click(
-      screen.getByRole("button", { name: /compare strategies/i }),
-    );
-
     expect(
       await screen.findByText(
         /analysis horizon cannot exceed the financing tenure/i,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/strategy ranking/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/check your inputs/i)).toBeInTheDocument();
   });
 });
