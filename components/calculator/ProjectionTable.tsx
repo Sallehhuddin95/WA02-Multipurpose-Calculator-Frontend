@@ -39,9 +39,9 @@ export function ProjectionTableSection({
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? (
-            <span className="rounded-full bg-surface-tint px-3 py-1 text-xs font-semibold text-accent-foreground">
+            <span className="min-w-0 max-w-full rounded-2xl bg-surface-tint px-3 py-1 text-xs font-semibold leading-snug text-accent-foreground break-words">
               {badge}
             </span>
           ) : null}

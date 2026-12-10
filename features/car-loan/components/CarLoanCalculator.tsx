@@ -598,7 +598,7 @@ export function CarLoanCalculator() {
             {projection.settlement ? (
               <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                       {t("carLoan.settlement.heading")}
                     </p>
@@ -609,7 +609,7 @@ export function CarLoanCalculator() {
                       )}
                     </h2>
                   </div>
-                  <span className="rounded-full bg-surface-tint px-3 py-1 text-xs font-semibold text-accent-foreground">
+                  <span className="min-w-0 max-w-full rounded-2xl bg-surface-tint px-3 py-1 text-xs font-semibold leading-snug text-accent-foreground break-words">
                     {projection.settlement.rateMode === "variable-rate"
                       ? t("carLoan.settlement.variableBadge")
                       : t("carLoan.settlement.fixedBadge")}

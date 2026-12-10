@@ -114,7 +114,7 @@ export function HeroMetricCard({
         {badge ? (
           <span
             className={cn(
-              "shrink-0 rounded-full px-3 py-1 text-xs font-semibold",
+              "min-w-0 max-w-full rounded-2xl px-3 py-1 text-xs font-semibold leading-snug break-words",
               tone === "positive"
                 ? "bg-card text-success-foreground border border-success/20"
                 : "bg-card text-accent-foreground border border-primary/15",

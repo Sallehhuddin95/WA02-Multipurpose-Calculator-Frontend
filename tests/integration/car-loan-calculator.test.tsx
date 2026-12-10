@@ -181,4 +181,15 @@ describe("CarLoanCalculator", () => {
 
     expect(screen.getByText(/loan summary/i)).toBeInTheDocument();
   });
+
+  it("allows the hero settlement badge to wrap within narrow containers", () => {
+    render(<CarLoanCalculator />);
+
+    const badge = screen.getByText(
+      /outstanding-balance settlement \(reducing balance\)/i,
+    );
+
+    expect(badge).toHaveClass("max-w-full", "break-words");
+    expect(badge).not.toHaveClass("shrink-0");
+  });
 });

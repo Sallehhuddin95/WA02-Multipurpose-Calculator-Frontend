@@ -435,7 +435,7 @@ export function AsbFinancingCalculator() {
                       </p>
                     </div>
                     {isLeading ? (
-                      <span className="shrink-0 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success-foreground">
+                      <span className="min-w-0 max-w-full rounded-2xl bg-success-soft px-3 py-1 text-xs font-semibold leading-snug text-success-foreground break-words">
                         {t("asb.leading")}
                       </span>
                     ) : null}
