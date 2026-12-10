@@ -49,4 +49,5 @@ export const navigationItems: readonly NavigationItem[] = [
     ],
   },
   { kind: "link", href: "/salary-calculator", labelKey: "nav.salaryCalculator" },
+  { kind: "link", href: "/guide", labelKey: "nav.guide" },
 ];

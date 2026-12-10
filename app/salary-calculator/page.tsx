@@ -1,4 +1,8 @@
 import { CalculatorPageShell } from "@/components/calculator/CalculatorPageShell";
+import {
+  getCalculatorGuide,
+  getCalculatorGuideLabels,
+} from "@/features/calculator-guide";
 import { SalaryCalculator } from "@/features/salary-calculator";
 import { getServerTranslations } from "@/lib/i18n/get-server-translations";
 
@@ -15,6 +19,10 @@ export default async function SalaryCalculatorPage() {
       assumptions={t("route.salaryCalculator.assumptions")}
       backLabel={t("common.backToOverview")}
       assumptionsLabel={t("common.assumptionsLabel")}
+      howItWorksLabel={t("common.howItWorksLabel")}
+      guide={getCalculatorGuide("salary-calculator", t)}
+      guideLabels={getCalculatorGuideLabels(t)}
+      fullGuideHref="/guide#salary-calculator"
     >
       <SalaryCalculator />
     </CalculatorPageShell>

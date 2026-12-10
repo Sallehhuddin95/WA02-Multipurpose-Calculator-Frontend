@@ -60,4 +60,21 @@ describe("CompoundInterestCalculator", () => {
       screen.getByRole("button", { name: /all periods/i }),
     ).toBeInTheDocument();
   });
+
+  it("exposes the plain-language metric glossary", async () => {
+    const user = userEvent.setup();
+
+    render(<CompoundInterestCalculator />);
+
+    const glossaryTrigger = screen.getByRole("button", {
+      name: /what do these numbers mean/i,
+    });
+    expect(glossaryTrigger).toBeInTheDocument();
+
+    await user.click(glossaryTrigger);
+
+    expect(
+      screen.getByText(/extra profit earned purely from compound returns/i),
+    ).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BookOpen,
   Building2,
   Car,
   CheckCircle2,
@@ -174,6 +175,14 @@ export default async function HomePage() {
               <Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />
               {t("home.badge.private")}
             </span>
+            <Link
+              href="/guide"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-surface-tint px-3.5 py-1.5 text-xs font-semibold text-accent-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <BookOpen className="size-3.5" aria-hidden="true" />
+              <span>{t("home.guideCta")}</span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>

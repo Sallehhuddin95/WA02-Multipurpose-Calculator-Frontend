@@ -1,4 +1,8 @@
 import { CalculatorPageShell } from "@/components/calculator/CalculatorPageShell";
+import {
+  getCalculatorGuide,
+  getCalculatorGuideLabels,
+} from "@/features/calculator-guide";
 import { RetirementFundCalculator } from "@/features/retirement-fund";
 import { getServerTranslations } from "@/lib/i18n/get-server-translations";
 
@@ -15,6 +19,10 @@ export default async function RetirementFundPage() {
       assumptions={t("route.retirementFund.assumptions")}
       backLabel={t("common.backToOverview")}
       assumptionsLabel={t("common.assumptionsLabel")}
+      howItWorksLabel={t("common.howItWorksLabel")}
+      guide={getCalculatorGuide("retirement-fund", t)}
+      guideLabels={getCalculatorGuideLabels(t)}
+      fullGuideHref="/guide#retirement-fund"
     >
       <RetirementFundCalculator />
     </CalculatorPageShell>

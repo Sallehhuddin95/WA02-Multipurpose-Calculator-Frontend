@@ -55,16 +55,16 @@ describe("MobileMenu", () => {
 
     await user.click(screen.getByRole("button", { name: "Open menu" }));
 
-    // Top-level navigation is now five entries: Overview, three groups, Salary.
-    expect(navigationItems).toHaveLength(5);
+    // Top-level navigation has six entries: Overview, three groups, Salary, Guide.
+    expect(navigationItems).toHaveLength(6);
 
     // Group section headings are present in the panel.
     expect(screen.getByText("Property")).toBeInTheDocument();
     expect(screen.getByText("Financing")).toBeInTheDocument();
     expect(screen.getByText("Investing")).toBeInTheDocument();
 
-    // Overview plus all seven calculator links remain reachable.
-    expect(flatLinks).toHaveLength(8);
+    // Overview, all seven calculator links, and Guide remain reachable.
+    expect(flatLinks).toHaveLength(9);
     flatLinks.forEach((link) => {
       expect(
         screen.getByRole("link", { name: messages[link.labelKey] }),

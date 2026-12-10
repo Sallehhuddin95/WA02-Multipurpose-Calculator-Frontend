@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  BookOpen,
   ChevronDown,
   Home,
   Info,
@@ -12,6 +13,11 @@ import {
   Wallet,
 } from "lucide-react";
 
+import {
+  CalculatorGuideBody,
+  type CalculatorGuideContent,
+  type CalculatorGuideLabels,
+} from "@/components/calculator/CalculatorGuide";
 import { cn } from "@/lib/utils";
 
 export type CalculatorCategory =
@@ -51,6 +57,10 @@ export interface CalculatorPageShellProps {
   readonly assumptions: string;
   readonly backLabel: string;
   readonly assumptionsLabel: string;
+  readonly howItWorksLabel?: string;
+  readonly guide?: CalculatorGuideContent;
+  readonly guideLabels?: CalculatorGuideLabels;
+  readonly fullGuideHref?: string;
   readonly children: React.ReactNode;
 }
 
@@ -61,12 +71,21 @@ export function CalculatorPageShell({
   category,
   categoryLabel,
   children,
+  fullGuideHref,
+  guide,
+  guideLabels,
   heading,
+  howItWorksLabel,
   intro,
   kicker,
 }: Readonly<CalculatorPageShellProps>) {
-  const [showAssumptions, setShowAssumptions] = useState(false);
+  const [activePanel, setActivePanel] = useState<"guide" | "assumptions" | null>(
+    null,
+  );
   const { badgeClass, Icon } = categoryStyles[category];
+  const hasGuide = Boolean(guide && guideLabels && howItWorksLabel);
+  const showGuide = activePanel === "guide" && hasGuide;
+  const showAssumptions = activePanel === "assumptions";
 
   return (
     <main className="mx-auto w-[min(1180px,calc(100%_-_2rem))] pb-16 pt-6 md:pb-24 md:pt-8">
@@ -105,22 +124,71 @@ export function CalculatorPageShell({
         </div>
 
         <div className="mt-4">
-          <button
-            type="button"
-            aria-expanded={showAssumptions}
-            onClick={() => setShowAssumptions((open) => !open)}
-            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-accent-foreground transition-colors hover:border-primary/40 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            <Info className="size-3.5 text-primary" aria-hidden="true" />
-            <span>{assumptionsLabel}</span>
-            <ChevronDown
+          <div className="flex flex-wrap items-center gap-2">
+            {hasGuide ? (
+              <button
+                type="button"
+                aria-expanded={showGuide}
+                onClick={() =>
+                  setActivePanel((current) =>
+                    current === "guide" ? null : "guide",
+                  )
+                }
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                  showGuide
+                    ? "border-primary bg-surface-tint text-accent-foreground"
+                    : "border-border bg-card text-accent-foreground hover:border-primary/40 hover:bg-accent/60",
+                )}
+              >
+                <BookOpen className="size-3.5 text-primary" aria-hidden="true" />
+                <span>{howItWorksLabel}</span>
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 text-muted-foreground transition-transform duration-200",
+                    showGuide && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              aria-expanded={showAssumptions}
+              onClick={() =>
+                setActivePanel((current) =>
+                  current === "assumptions" ? null : "assumptions",
+                )
+              }
               className={cn(
-                "size-3.5 text-muted-foreground transition-transform duration-200",
-                showAssumptions && "rotate-180",
+                "inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                showAssumptions
+                  ? "border-primary bg-surface-tint text-accent-foreground"
+                  : "border-border bg-card text-accent-foreground hover:border-primary/40 hover:bg-accent/60",
               )}
-              aria-hidden="true"
-            />
-          </button>
+            >
+              <Info className="size-3.5 text-primary" aria-hidden="true" />
+              <span>{assumptionsLabel}</span>
+              <ChevronDown
+                className={cn(
+                  "size-3.5 text-muted-foreground transition-transform duration-200",
+                  showAssumptions && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          {showGuide && guide && guideLabels ? (
+            <div className="mt-3 max-w-5xl rounded-3xl border border-primary/20 bg-card p-5 shadow-card sm:p-6">
+              <CalculatorGuideBody
+                guide={guide}
+                labels={guideLabels}
+                fullGuideHref={fullGuideHref}
+              />
+            </div>
+          ) : null}
 
           {showAssumptions ? (
             <div className="mt-3 max-w-4xl rounded-2xl border border-primary/15 bg-surface-tint px-4 py-3.5 text-sm leading-6 text-foreground">

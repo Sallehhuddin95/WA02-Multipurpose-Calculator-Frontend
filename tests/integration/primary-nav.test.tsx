@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 describe("PrimaryNav", () => {
-  it("renders Overview and Salary as direct links", () => {
+  it("renders Overview, Salary, and Guide as direct links", () => {
     render(<PrimaryNav />);
 
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
@@ -46,6 +46,10 @@ describe("PrimaryNav", () => {
     expect(
       screen.getByRole("link", { name: "Salary Calculator" }),
     ).toHaveAttribute("href", "/salary-calculator");
+    expect(screen.getByRole("link", { name: "Guide" })).toHaveAttribute(
+      "href",
+      "/guide",
+    );
   });
 
   it("renders Property, Financing, and Investing as group toggles", () => {

@@ -1,4 +1,8 @@
 import { CalculatorPageShell } from "@/components/calculator/CalculatorPageShell";
+import {
+  getCalculatorGuide,
+  getCalculatorGuideLabels,
+} from "@/features/calculator-guide";
 import { CompoundInterestCalculator } from "@/features/compound-interest";
 import { getServerTranslations } from "@/lib/i18n/get-server-translations";
 
@@ -15,6 +19,10 @@ export default async function CompoundInterestPage() {
       assumptions={t("route.compoundInterest.assumptions")}
       backLabel={t("common.backToOverview")}
       assumptionsLabel={t("common.assumptionsLabel")}
+      howItWorksLabel={t("common.howItWorksLabel")}
+      guide={getCalculatorGuide("compound-interest", t)}
+      guideLabels={getCalculatorGuideLabels(t)}
+      fullGuideHref="/guide#compound-interest"
     >
       <CompoundInterestCalculator />
     </CalculatorPageShell>

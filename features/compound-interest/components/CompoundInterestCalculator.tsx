@@ -8,6 +8,10 @@ import {
   HeroMetricCard,
   MetricCard,
 } from "@/components/calculator/MetricCard";
+import {
+  MetricGlossary,
+  type GlossaryEntry,
+} from "@/components/calculator/MetricGlossary";
 import { ProjectionTableSection } from "@/components/calculator/ProjectionTable";
 import { ResultsInvalidState } from "@/components/calculator/ResultsInvalidState";
 import { TrendLineChart } from "@/components/calculator/TrendLineChart";
@@ -55,6 +59,21 @@ const frequencyLabelKeys: Record<CompoundingFrequency, MessageKey> = {
   quarterly: "compound.frequency.quarterly",
   monthly: "compound.frequency.monthly",
 };
+
+const metricDefinitionKeys: readonly GlossaryEntry[] = [
+  {
+    termKey: "compound.metric.projectedBalance",
+    definitionKey: "compound.metric.projectedBalance.definition",
+  },
+  {
+    termKey: "compound.metric.totalContributions",
+    definitionKey: "compound.metric.totalContributions.definition",
+  },
+  {
+    termKey: "compound.metric.totalGrowth",
+    definitionKey: "compound.metric.totalGrowth.definition",
+  },
+];
 
 function getPeriodsPerYear(frequency: CompoundingFrequency): number {
   if (frequency === "monthly") return 12;
@@ -452,6 +471,8 @@ export function CompoundInterestCalculator() {
                 </tbody>
               </table>
             </ProjectionTableSection>
+
+            <MetricGlossary entries={metricDefinitionKeys} />
           </>
         ) : (
           <ResultsInvalidState />

@@ -19,7 +19,7 @@ Define the shared user interface behavior for the initial calculator release so 
 The initial release UI consists of:
 
 - three shared layout components composed in the root layout via `AppShell`:
-  - `components/layout/Header.tsx` — a Server Component with the site name "Multipurpose Calculators" and navigation links to all calculator routes; uses `position: sticky` via CSS (no JS) so the header remains visible during scroll. On `md+` viewports the horizontal navigation is rendered by a Client Component island (`PrimaryNav`) that groups calculator links into Property, Financing, and Investing dropdowns (Overview and Salary Calculator stay as direct links) and uses `usePathname()` to set `aria-current="page"` on the active link, with the parent group highlighted when one of its child routes is active. Below `md`, the horizontal nav is replaced by a hamburger disclosure menu (`MobileMenu`, a Client Component island) that opens a panel listing Overview and all seven calculators arranged under Property, Financing, and Investing section headings. The shared navigation entries live in `components/layout/navigation-items.ts` as a discriminated union of direct links and groups, and are consumed by both `PrimaryNav` and `MobileMenu`
+  - `components/layout/Header.tsx` — a Server Component with the site name "Multipurpose Calculators" and navigation links to all calculator routes plus the Guide route; uses `position: sticky` via CSS (no JS) so the header remains visible during scroll. On `md+` viewports the horizontal navigation is rendered by a Client Component island (`PrimaryNav`) that groups calculator links into Property, Financing, and Investing dropdowns (Overview, Salary Calculator, and Guide stay as direct links) and uses `usePathname()` to set `aria-current="page"` on the active link, with the parent group highlighted when one of its child routes is active. Below `md`, the horizontal nav is replaced by a hamburger disclosure menu (`MobileMenu`, a Client Component island) that opens a panel listing Overview, all seven calculators arranged under Property, Financing, and Investing section headings, and Guide. The shared navigation entries live in `components/layout/navigation-items.ts` as a discriminated union of direct links and groups, and are consumed by both `PrimaryNav` and `MobileMenu`
   - a Header controls cluster (Client Component islands) holding the theme toggle and the language switch; the `MobileMenu` panel repeats both controls below `md` so theme and language stay reachable on small screens
   - `components/layout/Footer.tsx` — a Server Component with copyright text and a `CurrentYear.tsx` Client Component island for dynamic year rendering (`new Date().getFullYear()`)
   - `components/layout/AppShell.tsx` — composes Header + `<main>{children}</main>` + Footer
@@ -34,11 +34,12 @@ The initial release UI consists of:
   - salary calculator
 - a shared calculator page structure (`CalculatorPageShell`) for each feature page:
   - compact category badge, route heading, and concise feature description
-  - collapsible assumptions disclosure reachable in one click without pushing inputs below the fold
+  - collapsible "How it works" guide and "Assumptions" disclosures reachable in one click without pushing inputs below the fold
   - input form section with logical grouping, collapsible advanced/expense sections on long forms, unit-adorned formatted numeric inputs, and quick preset chips
   - reset action (calculations run live as inputs change)
   - hero result summary section paired with lightweight visual breakdown bars or trend charts
   - detailed scrollable breakdown tables and an accessible Accordion glossary
+- a dedicated `/guide` page collecting plain-language explanations of all seven calculators grouped by category with quick-jump anchors and links to open each calculator
 
 ## Interactive Elements
 
@@ -129,5 +130,6 @@ The initial release UI consists of:
   - [specs/features/ui-readability-and-layout-consistency.md](../features/ui-readability-and-layout-consistency.md)
   - [specs/features/property-investment.md](../features/property-investment.md)
   - [specs/features/rent-vs-buy.md](../features/rent-vs-buy.md)
+  - [specs/features/calculator-guides.md](../features/calculator-guides.md)
 - Acceptance: [specs/acceptance/initial-calculator-release.md](../acceptance/initial-calculator-release.md)
 - UI: [specs/ui/design-tokens-and-theme.md](./design-tokens-and-theme.md)
